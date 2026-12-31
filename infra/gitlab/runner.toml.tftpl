@@ -1,0 +1,24 @@
+# Written by OpenTofu from infra/gitlab/runner.toml.tftpl. Holds the runner's token.
+concurrent = ${concurrent}
+check_interval = 2
+
+[[runners]]
+  name = "mr-agents"
+  url = "${gitlab_url}"
+  clone_url = "${gitlab_url}"
+  token = "${token}"
+  executor = "docker"
+  request_concurrency = ${concurrent}
+  environment = ["AI_GITLAB_URL=${gitlab_url}"]
+
+  [runners.docker]
+    image = "${image}"
+    allowed_images = ["${image}"]
+    allowed_services = [""]
+    pull_policy = ["if-not-present"]
+    network_mode = "${network}"
+    privileged = false
+    cap_drop = ["NET_RAW"]
+    security_opt = ["no-new-privileges:true"]
+    memory = "512m"
+    disable_cache = true
