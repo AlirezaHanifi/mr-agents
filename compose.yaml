@@ -1,26 +1,14 @@
-# gitlab and agent are on an internal network with no route out.
-# The gateway is the only door: your browser -> GitLab, and the agent -> LLM.
-name: doc-drift-agent
+# gitlab, the runner and its jobs are on an internal network with no route out.
+# The gateway is the only door: your browser -> GitLab, and the jobs -> LLM.
+name: mr-agents
 
 x-app: &app
-  image: doc-drift-agent:local
+  image: mr-agents:local
   pull_policy: never
-  user: "${DDA_UID:-10001}:${DDA_GID:-10001}"
+  user: "${RUN_UID:-10001}:${RUN_GID:-10001}"
   read_only: true
   cap_drop: [ALL]
   security_opt: ["no-new-privileges:true"]
-
-x-agent-env: &agent-env
-  GITLAB_URL: http://gitlab:${GITLAB_PORT:-8929}
-  GITLAB_PROJECT: ${GITLAB_PROJECT:-platform/demo-cluster}
-  GITLAB_TOKEN_FILE: /run/dda/agent_token
-  DATA_DIR: /data
-  POLL_SECONDS: ${POLL_SECONDS:-10}
-  LLM_BASE_URL: http://gateway:8000/v1
-  LLM_MODEL: ${LLM_MODEL:-mlx-community/Qwen3.5-4B-MLX-4bit}
-  LLM_API_KEY: ${LLM_API_KEY:-}
-  LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-300}
-  AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-8}
 
 services:
   gitlab:
@@ -45,7 +33,7 @@ services:
       - gitlab-config:/etc/gitlab
       - gitlab-logs:/var/log/gitlab
       - gitlab-data:/var/opt/gitlab
-      - ./local/bootstrap.rb:/opt/dda/bootstrap.rb:ro
+      - ./local/bootstrap.rb:/opt/mr-agents/bootstrap.rb:ro
     networks: [internal]
     healthcheck:
       # The image's own script reports success while GitLab is still being configured
@@ -64,7 +52,6 @@ services:
     <<: *app
     build:
       context: .
-      network: none
       args:
         BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim}
     pull_policy: build
@@ -78,33 +65,84 @@ services:
     networks: [internal, edge]
     mem_limit: 128m
 
-  agent:
-    <<: *app
+  # Starts one container per CI job, next to these, through the Docker socket. The socket gives
+  # it full control over Docker on this machine: fine for a demo, see docs/deployment.md.
+  runner:
+    image: gitlab/gitlab-runner:alpine-v19.7.0
     restart: unless-stopped
-    environment: *agent-env
+    security_opt: ["no-new-privileges:true"]
     volumes:
-      - ./.run/secrets:/run/dda:ro
-      - ./.run/data:/data
+      - ./.run/runner:/etc/gitlab-runner
+      - /var/run/docker.sock:/var/run/docker.sock
     networks: [internal]
     depends_on: [gateway]
     mem_limit: 256m
 
   # One-off helper: creates the demo data and prints the results table.
-  # Only this container ever receives the admin token.
+  # Only this container and infra ever receive the admin token.
   seed:
     <<: *app
     profiles: [tools]
-    command: ["python", "/app/local/seed.py", "seed"]
+    command: ["python", "/app/local/seed.py", "project"]
     environment:
-      <<: *agent-env
+      GITLAB_URL: http://gitlab:${GITLAB_PORT:-8929}
+      GITLAB_PROJECT: ${GITLAB_PROJECT:-platform/demo-cluster}
       GITLAB_ADMIN_TOKEN: ${GITLAB_ADMIN_TOKEN:-}
       GITLAB_PUBLIC_URL: http://localhost:${GITLAB_PORT:-8929}
-      TOKEN_TTL_DAYS: ${TOKEN_TTL_DAYS:-7}
-    volumes:
-      - ./.run/secrets:/run/dda
-      - ./.run/data:/data
     networks: [internal]
     mem_limit: 256m
+
+  # The evaluation: the image of the jobs, without GitLab.
+  eval:
+    <<: *app
+    profiles: [tools]
+    environment:
+      LLM_BASE_URL: http://gateway:8000/v1
+      LLM_MODEL: ${LLM_MODEL:-mlx-community/Qwen3.5-4B-MLX-4bit}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-300}
+      AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-8}
+    volumes:
+      - ./.run/eval:/app/.run/eval
+    networks: [internal]
+    mem_limit: 256m
+
+  # OpenTofu for infra/gitlab, with its providers in the image: it runs without internet.
+  infra:
+    image: mr-agents-infra:local
+    pull_policy: never
+    build:
+      context: infra
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim}
+        TOFU_IMAGE: ${TOFU_IMAGE:-ghcr.io/opentofu/opentofu:1.13.14-minimal}
+    profiles: [tools]
+    user: "${RUN_UID:-10001}:${RUN_GID:-10001}"
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      HOME: /tmp
+      GITLAB_BASE_URL: http://gitlab:${GITLAB_PORT:-8929}/api/v4
+      GITLAB_TOKEN: ${GITLAB_ADMIN_TOKEN:-}
+      TF_IN_AUTOMATION: "1"
+      TF_VAR_project: ${GITLAB_PROJECT:-platform/demo-cluster}
+      TF_VAR_token_days: ${TOKEN_TTL_DAYS:-7}
+      TF_VAR_job_gitlab_url: http://gitlab:${GITLAB_PORT:-8929}
+      TF_VAR_job_network: mr-agents_internal
+      TF_VAR_concurrent_jobs: ${CONCURRENT_JOBS:-2}
+      TF_VAR_llm_api_key: ${LLM_API_KEY:-}
+      # These become CI/CD variables of the project.
+      TF_VAR_job_settings: >-
+        {"LLM_BASE_URL": "http://gateway:8000/v1",
+        "LLM_MODEL": "${LLM_MODEL:-mlx-community/Qwen3.5-4B-MLX-4bit}",
+        "LLM_TIMEOUT_SECONDS": "${LLM_TIMEOUT_SECONDS:-300}",
+        "AGENT_MAX_STEPS": "${AGENT_MAX_STEPS:-8}"}
+    volumes:
+      - ./.run/infra:/state
+    networks: [internal]
+    mem_limit: 512m
 
 networks:
   internal:
