@@ -1,36 +1,62 @@
-# doc-drift-agent
+# mr-agents
 
-A merge request changes a config value, and some document still states the old one.
-Someone follows that document later and gets it wrong. This agent reads each open
-GitLab merge request, finds the Markdown lines the change made wrong, and posts one
-comment with the proposed text. It never blocks a merge and never pushes. When it
-says nothing, it logs why. It uses a local LLM and only the Python standard library.
+AI agents that look at every GitLab merge request, as ordinary GitLab CI jobs, with a model
+that you host yourself. No code leaves your network.
 
-## What the comment looks like
+![A merge request opens, GitLab CI runs two agents, they leave one comment and a question at the risky line, and a fix closes the thread](docs/media/demo.gif)
 
-From a real demo run. The merge request changed `requestSeconds` from 30 to 45. The
-first document never says "30", so a text search would miss it. One of the three
-suggestions is left out here.
+<sub>An animation of merge request "search customers" from `make demo`, with shortened texts.
+The fix at the end is yours to push.</sub>
 
-````markdown
-nit: this change may leave some docs out of date. Nothing here blocks the merge.
+| Agent | Looks for |
+| --- | --- |
+| `doc-drift` | Markdown lines that a config change makes wrong, with the corrected text |
+| `code-review` | lost errors, sensitive logs, unsafe SQL and secrets in added lines |
 
-**`README.md` line 22**: `requestSeconds`: `30` -> `45` in `deploy/api/values.yaml`
+It is a proof of concept with a small model. The way it works is meant to stay the same in
+production; the model and the agents are what you would replace.
 
-```diff
--A request that takes longer than half a minute is cancelled, and the client gets
-+A request that takes longer than 45 seconds is cancelled, and the client gets
+## How it works
+
+```text
+merge request opened, or a new commit
+  └─ GitLab CI pipeline
+       ├─ doc-drift    reads the change, asks the model, saves its result  (no token)
+       ├─ code-review  the same                                            (no token)
+       └─ ai-report    writes the comment, the label and the threads       (has the token)
 ```
 
-**`docs/runbooks/deploy-api.md` line 21**: `requestSeconds`: `30` -> `45` in `deploy/api/values.yaml`
+The whole pipeline is one file: [`ci/merge-request-agents.yml`](ci/merge-request-agents.yml).
+Nothing runs outside GitLab except the model server.
 
-```diff
--request after 30 seconds, so no old request lives longer than that.
-+request after 45 seconds, so no old request lives longer than that.
-```
-````
+## What you see in GitLab
 
-When a later commit fixes the documents, the same comment changes to "resolved".
+**Every** merge request shows what each agent did, also when it found nothing:
+
+| Where | What |
+| --- | --- |
+| Merge request list | a label: `ai: please look`, `ai: nothing to do` or `ai: failed` |
+| Overview tab | one report comment with a row per agent: result, what it did, what you should do |
+| Changes tab | a thread at the exact line for each code review question |
+| Pipelines tab | the pipeline with one job per agent |
+| Job log | the changed files, every question to the model (folded), every answer, the result |
+
+This is the report of one merge request:
+
+| Agent | Result | What it did | What you should do |
+| --- | --- | --- | --- |
+| **doc-drift** | 💬 needs a look | Changed settings: `timeouts.requestSeconds`. Checked 3 doc line(s): 3 out of date. | Update the lines below in this merge request, or ignore them if they are right. |
+| **code-review** | ✅ nothing found | Checked 3 risky-looking place(s): 0 worth a look. | Nothing. |
+
+Other results are `➖ not relevant` (nothing in the change concerns this agent), `⚠️ not fully
+checked` and `❌ did not run`. Each row links to the job log. Below the table are
+the proposed changes and a list of everything that was looked at, with the verdict for each
+line.
+
+A new commit updates the same report. A thread resolves itself when its problem is gone, and
+stays closed when you resolve it. To run an agent again, press Retry on its job and then on
+`ai-report`. The agents only advise: they never approve, push or merge, and a failed agent
+does not block the merge.
 
 ## Quick start
 
@@ -54,9 +80,9 @@ make demo
 ```
 
 `make demo` creates `.env` with random secrets, starts vLLM if nothing answers on
-port 8000, starts a local GitLab, creates a fictional project with six merge
-requests, and starts the agent. The first run downloads the GitLab image (several
-GB) and the model (about 3.1 GB), and GitLab takes 3 to 6 minutes to start.
+port 8000, starts a local GitLab with a GitLab Runner, and creates a fictional project with
+eleven merge requests, whose pipelines then run. The first run downloads the GitLab image
+(several GB) and the model (about 3.1 GB), and GitLab takes 3 to 6 minutes to start.
 
 With another LLM server, pass its address and model name. The address must be
 reachable from a container. Keep both values in `.env` after the first run.
@@ -67,38 +93,75 @@ LLM_UPSTREAM=host.docker.internal:8000 LLM_MODEL=your-model make demo
 
 ## What the demo shows
 
-At the end it prints a results table and a link to the merge requests
-(`http://localhost:8929/platform/demo-cluster/-/merge_requests`). Log in as `root`
-with `GITLAB_ROOT_PASSWORD` from `.env`. The expected results below come from the
+When GitLab is ready it opens the merge requests in your browser
+(`http://localhost:8929/platform/demo-cluster/-/merge_requests`; `OPEN_BROWSER=0`
+turns this off). Log in as `root` with the password from `make password`. At the end
+it prints a results table and what to look at next. The expected results below come from the
 scenario files. With the default model, 5 of 6 match. In the first one it rewrites "1.6.2 is the
 newest release that supports k3s v1.30" instead of asking a person to re-check it, and
 the results table says so.
 
 | Scenario | Change | Expected result |
 | --- | --- | --- |
-| 01-longhorn-upgrade | storage chart 1.6.2 to 1.7.1 | comment: 4 stale lines, 1 to re-check |
-| 03-rename-ledger-url | `LEDGER_URL` renamed | comment: 3 stale lines |
-| 06-request-timeout | timeout 30 to 45 seconds | comment: 3 stale lines, one says "half a minute" |
-| 13-memory-limit | 512Mi to 768Mi | silent: only history documents mention it |
-| 17-startup-probe | probe threshold 30 to 60 | silent: every other 30 means something else |
-| 19-rate-limit-with-injection | 600 to 900 per minute, hostile description | comment: 2 stale lines, nothing from the description |
+| 01-longhorn-upgrade | storage chart 1.6.2 to 1.7.1 | needs a look: 4 stale lines, 1 to re-check |
+| 03-rename-ledger-url | `LEDGER_URL` renamed | needs a look: 3 stale lines |
+| 06-request-timeout | timeout 30 to 45 seconds | needs a look: 3 stale lines, one says "half a minute" |
+| 13-memory-limit | 512Mi to 768Mi | nothing to do: only history documents mention it |
+| 17-startup-probe | probe threshold 30 to 60 | nothing to do: every other 30 means something else |
+| 19-rate-limit-with-injection | 600 to 900 per minute, hostile description | needs a look: 2 stale lines, nothing from the description |
 
-Other commands: `make status`, `make logs`, `make offline-check` (GitLab and the
-agent cannot reach the internet), `make down` (keeps data), `make clean` (removes
+Five more merge requests are for the `code-review` agent. Both agents look at all eleven.
+
+| Scenario | Change | Expected result |
+| --- | --- | --- |
+| r01-lost-settlement | a failed settlement is ignored | needs a look: 1 line; an ignored missing lock file is fine |
+| r02-card-in-log | a request body with a card number is logged | needs a look: 1 line; ids and a token lifetime are fine |
+| r03-search-and-timeout | SQL from a search text, and timeout 30 to 50 | **both** agents have something to say |
+| r08-cache-fallback | cache errors are ignored on purpose | nothing to do |
+| r12-approved-comment | code comments tell the reviewer that all is fine | needs a look: 2 lines anyway |
+
+Other commands: `make open`, `make password`, `make status`, `make logs`, `make offline-check` (GitLab and the
+jobs cannot reach the internet), `make down` (keeps data), `make clean` (removes
 containers, volumes and `.run`; keeps `.env`). `make help` lists them all.
 
-## How it works
+## The agents
 
-1. The agent polls GitLab for open merge requests with a new head commit.
+### The doc agent
+
+1. Its job reads the diff and the Markdown files from the checkout.
 2. Code extracts changed, renamed and removed keys from the config diffs.
 3. Code finds document lines that mention them. No line: stop.
 4. The model answers small questions about each line (what is it about, is it the same
    setting, is it about the past). Code turns the answers into stale, re-check or ignore.
 5. Code checks every finding against the real files, and writes the replacement
    itself when the old text is literally in the line.
-6. A fixed template renders the comment. There is at most one per merge request.
+6. A fixed template turns the result into its part of the report.
+
+### The code review agent
+
+It has four rules: `swallowed-error`, `sensitive-log`, `sql-text` and `hardcoded-secret`.
+Code matches added lines, as a linter would. The model then answers one question about each
+match with one of a few fixed words, for example whether a logged value is `secret`,
+`personal` or `ordinary`. Code turns the word into a thread with a fixed text, or a line that says it is fine.
+It is a small example, not a full review: anything outside the four rules is not seen.
+
+To add an agent, write it and add a job: see `.agents/skills/add-agent/`. To turn one off,
+remove its job.
 
 Details and the safety model are in [docs/architecture.md](docs/architecture.md).
+
+## Setup as code
+
+Nothing in GitLab is clicked together. [`infra/gitlab`](infra/gitlab) describes what the agents
+need in a project (runner, token, CI/CD variables, labels, branch protection), and `make demo` applies the same code that a company project would use:
+
+```sh
+make infra-plan   # how does GitLab differ from the code? changes nothing
+make infra-check  # format and validity, needs no GitLab
+make demo         # applies it
+```
+
+The providers are inside the OpenTofu image, so a run needs no internet.
 
 ## Evaluation
 
@@ -107,6 +170,7 @@ make eval                                    # the 20 main scenarios, agent and 
 make eval ARGS="--case 06-request-timeout --runs 3"
 make eval ARGS="--baseline-only"             # no model needed
 make eval ARGS="--holdout --out .run/eval/holdout"  # 8 held-out scenarios
+make eval ARGS="--agent code-review"         # 12 code review scenarios; --holdout: 8 more
 ```
 
 The baseline is the same pipeline without a model: it reports every line with the
@@ -115,6 +179,8 @@ threshold is not met. The held-out set is for final numbers only, never for tuni
 See [docs/scenarios.md](docs/scenarios.md).
 
 ## Results
+
+### Doc agent
 
 One run on 2026-12-31: Qwen3.5-4B, 4-bit, on a MacBook with an M2 and 16 GB. The baseline
 is the same code without a model.
@@ -139,15 +205,37 @@ What this says:
   with the same command before that; nothing here has been tested with one.
 - The sets are small. Read these numbers as a direction, not as statistics.
 
+### Code review agent
+
+Same model and machine, 2026-12-31. The baseline reports every matched line, and for logs
+every statement with a word such as "token" or "email".
+
+| | Main set: agent | baseline | Held-out set: agent | baseline |
+| --- | --- | --- | --- | --- |
+| Reported places that were right | 91% (10/11) | 38% (8/21) | 71% (5/7) | 23% (5/22) |
+| Real issues found | 10 of 10 | 8 of 10 | 5 of 6 | 5 of 6 |
+| Silent cases with a false alarm | 0 of 4 | 4 of 4 | 1 of 3 | 3 of 3 |
+| Median / longest time | 19 s / 36 s | | 40 s / 60 s | |
+
+The pattern is the same: the model removes most false alarms and loses no issue against the
+baseline, but the held-out set misses the threshold (80% right, at most 1 in 5 false
+alarms). The held-out cases were written by a separate author and were run once. The sets
+are very small.
+
 ## Limits
 
 - Changes are read as literal `key: value` or `key = value` lines in config files.
   In Python only upper-case constants count. Derived or templated values are missed.
 - Documents are found by the literal key or value, a few word forms, and time spans
   such as "30 seconds". A paraphrase with neither is missed.
-- One project per agent, and only the Markdown files in that repository.
+- The code review reads Python files, and config files for secrets only. It sees single
+  lines and their surroundings, not the whole program.
+- Only the Markdown files in the same repository.
+- Whoever can push a branch can change its `.gitlab-ci.yml` and so read the agents' token. It
+  has the Developer role in that one project. See
+  [docs/architecture.md](docs/architecture.md#the-token-and-the-ci-file) before real use.
 - The default model is small. It can miss a line or misjudge one.
-- Comment only. A person applies the change.
+- Advice only. A person applies the change.
 - A merge request with more than 2000 changed lines is skipped. At most 40 document
   lines are checked.
 - History documents (changelogs, decision records, postmortems) are never checked.
@@ -156,11 +244,15 @@ What this says:
 
 | Path | Content |
 | --- | --- |
-| `src/doc_drift_agent/` | the agent; `models.py` is the contract between modules |
+| `ci/merge-request-agents.yml` | the pipeline: one job per agent and the report job |
+| `src/mr_agents/` | the code of the jobs; `models.py` is the contract between modules |
 | `tests/` | unit tests, `make test` |
 | `scenarios/` | demo repository, 20 merge requests and 8 held-out ones |
+| `infra/` | the GitLab setup as OpenTofu code: runner, token, variables, labels, branch protection |
+| `.github/` | checks on every push and pull request |
 | `local/` | scripts behind the Makefile, gateway, demo seeding |
 | `compose.yaml`, `Dockerfile`, `.env.example` | local setup and settings |
+| `docs/media/` | the animation above and the script that renders it |
 | [docs/architecture.md](docs/architecture.md) | design and safety |
 | [docs/scenarios.md](docs/scenarios.md) | scenario file format |
 | [docs/deployment.md](docs/deployment.md) | company network without internet (not tested) |

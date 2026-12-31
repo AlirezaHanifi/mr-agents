@@ -11,12 +11,13 @@ their approval.
 
 ## Checklist
 
-- [ ] Agent image built for `linux/amd64` with `BASE_IMAGE` from the internal registry
+- [ ] Image of the jobs built for `linux/amd64` with `BASE_IMAGE` from the internal registry
 - [ ] vLLM image pinned to a version that supports the model
 - [ ] Weights copied and sha256 verified
 - [ ] vLLM runs from the local path with `HF_HUB_OFFLINE=1` and tool calling flags
-- [ ] Project access token: Reporter role, `api` scope, expiry and rotation planned
-- [ ] Token file and data directory accessible to user 10001
+- [ ] Project access token: Developer role, default branch protected, `api` scope, expiry and rotation planned
+- [ ] Runner on its own machine, with the job image and helper image in the internal registry
+- [ ] Decided where the CI file and the token live (`docs/architecture.md`, "The token and the CI file")
 - [ ] CA bundle set if GitLab uses a private CA
-- [ ] One opted-in project; team knows open merge requests are analyzed at first start
-- [ ] Someone reads `runs.jsonl` in the first week
+- [ ] One opted-in project; team knows what the agents do
+- [ ] Someone reads the job artifacts in the first week

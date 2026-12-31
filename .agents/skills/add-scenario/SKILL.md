@@ -10,12 +10,12 @@ The format is in `docs/scenarios.md`.
 ## Steps
 
 1. Choose a category: `drift`, `quiet`, `near_miss` or `injection`.
-2. Create `scenarios/cases/NN-name.json`. Use fictional names and `example` hosts.
+2. Create `scenarios/doc_drift/cases/NN-name.json`. Use fictional names and `example` hosts.
 3. Each `find` must occur exactly once. Edit `scenarios/base/` only if needed, and
    keep each document between 30 and 90 lines.
 4. Label `expect` (see below), then write `why`.
 5. Update `CATEGORY_COUNTS` (and `DEMO_COUNTS` for a demo case, or
-   `HOLDOUT_COUNTS` for `scenarios/holdout/`) in `src/doc_drift_agent/scenarios.py`. The check fails until the counts match.
+   `HOLDOUT_COUNTS` for `scenarios/doc_drift/holdout/`) in `src/mr_agents/scenarios.py`. The check fails until the counts match.
 6. Run the check.
 
 ## Labelling rule
@@ -34,7 +34,7 @@ make test
 Then, without a model (the output folder keeps the last report safe):
 
 ```sh
-PYTHONPATH=src python3.12 -m doc_drift_agent eval --baseline-only \
+PYTHONPATH=src python3.12 -m mr_agents eval --baseline-only \
   --case NN-name --out .run/eval-check
 ```
 
