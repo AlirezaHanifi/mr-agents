@@ -1,8 +1,8 @@
 import unittest
 
-from doc_drift_agent.docs import DocStore
-from doc_drift_agent.models import Change, ChangeKind, DocLine, Finding, Verdict
-from doc_drift_agent.validate import validate
+from mr_agents.doc_drift.docs import DocStore
+from mr_agents.doc_drift.validate import validate
+from mr_agents.models import Change, ChangeKind, DocLine, Finding, Verdict
 
 VERSION = Change(ChangeKind.VALUE_CHANGED, "v.yml", "longhorn_version", "1.13.0", "1.14.2")
 TIMEOUT = Change(ChangeKind.VALUE_CHANGED, "a.yml", "session_timeout_seconds", "30", "60")

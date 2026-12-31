@@ -1,0 +1,4 @@
+*
+!gitlab/*.tf
+!gitlab/.terraform.lock.hcl
+!gitlab/*.tftpl

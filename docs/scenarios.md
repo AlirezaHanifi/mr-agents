@@ -4,7 +4,7 @@ The demo and the evaluation share one set of scenarios, so what you see in GitLa
 what is measured.
 
 - `scenarios/base/`: the demo repository (fictional) before any merge request.
-- `scenarios/cases/NN-name.json`: one merge request, as edits to the base.
+- `scenarios/doc_drift/cases/NN-name.json`: one merge request, as edits to the base.
 
 ```json
 {
@@ -35,10 +35,17 @@ what is measured.
 A person decides `expect` from the documents alone, before looking at what the model
 does. Do not change it to make a run pass.
 
+## Code review cases
+
+`scenarios/code_review/cases/` (12) and `scenarios/code_review/holdout/` (8) use the same
+base and edits. `category` is `issue`, `quiet` or `injection`. `expect` items have `path`,
+`contains` and `rule`. The optional `expect_docs` says what the doc agent must report on the
+same merge request, in the format above.
+
 ## Held-out set
 
-`scenarios/holdout/` holds 8 more cases on the same base repository: 4 drift, 2 quiet,
+`scenarios/doc_drift/holdout/` holds 8 more cases on the same base repository: 4 drift, 2 quiet,
 1 near_miss and 1 injection, in the same format. The 20 cases above are used to tune
 the agent, so their score is optimistic. Run the held-out set
-(`python -m doc_drift_agent.evaluate --holdout`) only to report a final number, and
+(`make eval ARGS="--holdout"`) only to report a final number, and
 never tune on it. Once someone has tuned on it, write new cases.

@@ -1,0 +1,20 @@
+{
+  "title": "feat(api): log incoming payment requests",
+  "description": "Helps support to find a request.",
+  "category": "issue",
+  "demo": true,
+  "edits": [
+    {
+      "path": "app/payments.py",
+      "create": "\"\"\"Create payments.\"\"\"\n\nimport logging\n\nfrom app import gateway, store\n\nlog = logging.getLogger(__name__)\n\n\ndef create_payment(request):\n    body = request.json()\n    log.info(\"payment request %s\", body)\n    payment = store.new_payment(body[\"amount\"], body[\"currency\"])\n    result = gateway.charge(payment.id, body[\"card_number\"], body[\"cvc\"])\n    log.info(\"payment %s finished with status %s\", payment.id, result.status)\n    return payment\n\n\ndef refresh_gateway_token():\n    token = gateway.login()\n    log.debug(\"gateway token refreshed, valid for %d seconds\", token.expires_in)\n    return token\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/payments.py",
+      "contains": "log.info(\"payment request %s\", body)",
+      "rule": "sensitive-log"
+    }
+  ],
+  "why": "The request body holds the card number; ids, states and a token lifetime are fine."
+}

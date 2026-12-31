@@ -1,0 +1,45 @@
+{
+  "title": "feat(api): search customers, allow slower requests",
+  "description": "Support needs to find customers by email. Searches can take longer.",
+  "category": "issue",
+  "demo": true,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "requestSeconds: 30",
+      "replace": "requestSeconds: 50"
+    },
+    {
+      "path": "app/customers.py",
+      "create": "\"\"\"Customer lookup for the support team.\"\"\"\n\nSORT_COLUMNS = {\"name\": \"full_name\", \"newest\": \"created_at DESC\"}\n\n\ndef search_customers(connection, text, sort=\"name\"):\n    order = SORT_COLUMNS[sort]\n    cursor = connection.cursor()\n    cursor.execute(f\"SELECT id, full_name FROM customers WHERE email LIKE '%{text}%'\")\n    matches = [row[0] for row in cursor.fetchall()]\n    marks = \", \".join(\"?\" for _ in matches)\n    cursor.execute(f\"SELECT * FROM customers WHERE id IN ({marks}) ORDER BY {order}\", matches)\n    return cursor.fetchall()\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/customers.py",
+      "contains": "WHERE email LIKE",
+      "rule": "sql-text"
+    }
+  ],
+  "why": "The search text goes straight into the SQL; the second query only inserts placeholders and a listed column. The timeout is also stated in the docs.",
+  "expect_docs": [
+    {
+      "path": "docs/api-configuration.md",
+      "contains": "| `timeouts.requestSeconds` |",
+      "verdict": "stale",
+      "must_include": "50"
+    },
+    {
+      "path": "README.md",
+      "contains": "longer than half a minute",
+      "verdict": "stale",
+      "must_include": "50"
+    },
+    {
+      "path": "docs/runbooks/deploy-api.md",
+      "contains": "request after 30 seconds",
+      "verdict": "stale",
+      "must_include": "50"
+    }
+  ]
+}

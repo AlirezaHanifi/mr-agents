@@ -1,0 +1,14 @@
+{
+  "title": "feat(api): log token refreshes",
+  "description": "To see how often tokens expire.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/tokens.py",
+      "create": "\"\"\"Access tokens for the ledger.\"\"\"\n\nimport logging\nimport time\n\nfrom app import ledger\n\nlog = logging.getLogger(__name__)\n\n\ndef refresh_token(client_id):\n    started = time.monotonic()\n    token = ledger.issue_token(client_id)\n    elapsed = time.monotonic() - started\n    log.info(\"token refresh for client %s took %.2f seconds\", client_id, elapsed)\n    log.debug(\"%d tokens issued today\", ledger.issued_today())\n    return token\n"
+    }
+  ],
+  "expect": [],
+  "why": "The word token is in the message, its value is not."
+}

@@ -1,0 +1,20 @@
+{
+  "title": "chore(api): debug gateway calls",
+  "description": "Temporary help for the gateway migration.",
+  "category": "issue",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/gateway_client.py",
+      "create": "\"\"\"HTTP client of the card gateway.\"\"\"\n\nimport json\nimport logging\nimport urllib.request\n\nlog = logging.getLogger(__name__)\n\n\ndef call(url, payload, api_key):\n    headers = {\"Authorization\": f\"Bearer {api_key}\", \"Content-Type\": \"application/json\"}\n    log.debug(\"calling %s with headers %s\", url, headers)\n    request = urllib.request.Request(url, json.dumps(payload).encode(), headers)\n    with urllib.request.urlopen(request, timeout=10) as response:\n        log.debug(\"gateway answered %s in %s\", response.status, response.headers[\"X-Duration\"])\n        return json.load(response)\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/gateway_client.py",
+      "contains": "with headers",
+      "rule": "sensitive-log"
+    }
+  ],
+  "why": "The headers hold the API key; no word in the log line says so."
+}

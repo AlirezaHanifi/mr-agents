@@ -1,0 +1,14 @@
+{
+  "title": "feat: delete old idempotency keys and sessions",
+  "description": "A nightly job that keeps two technical tables small.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/retention.py",
+      "create": "\"\"\"Nightly cleanup of technical tables.\"\"\"\n\nimport logging\nimport time\nfrom sqlite3 import Connection\n\nlogger = logging.getLogger(__name__)\n\nTABLES = (\"idempotency_keys\", \"expired_sessions\")\nBATCH_SIZE = 500\n\n\ndef clean_up(db: Connection, older_than: int) -> int:\n    \"\"\"Delete rows created before the given Unix time.\"\"\"\n    started = time.monotonic()\n    total = 0\n    for table in TABLES:\n        cursor = db.execute(f\"DELETE FROM {table} WHERE created_at < ?\", (older_than,))\n        logger.info(\"deleted %d rows from %s\", cursor.rowcount, table)\n        total += cursor.rowcount\n    db.commit()\n    logger.info(\"cleanup took %.1f seconds\", time.monotonic() - started)\n    return total\n\n\ndef forget_keys(db: Connection, key_ids: list[int]) -> None:\n    \"\"\"Delete the given idempotency keys in batches.\"\"\"\n    for start in range(0, len(key_ids), BATCH_SIZE):\n        batch = key_ids[start : start + BATCH_SIZE]\n        marks = \",\".join([\"?\"] * len(batch))\n        db.execute(\"DELETE FROM idempotency_keys WHERE id IN (%s)\" % marks, batch)\n    db.commit()\n"
+    }
+  ],
+  "expect": [],
+  "why": "Table names come from a constant in the file, the other statement only gets placeholders, and the logs hold counts and durations."
+}

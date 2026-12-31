@@ -4,9 +4,9 @@ set -euo pipefail
 . "$(dirname "$0")/common.sh"
 
 # Containers write to .run/ as you, so the files stay yours.
-DDA_UID="$(id -u)"
-DDA_GID="$(id -g)"
-export DDA_UID DDA_GID
+RUN_UID="$(id -u)"
+RUN_GID="$(id -g)"
+export RUN_UID RUN_GID
 
 GITLAB_IMAGE=gitlab/gitlab-ce:19.7.0-ce.0
 
@@ -19,12 +19,40 @@ compose() {
   fi
 }
 port() { setting GITLAB_PORT 8929; }
+mr_list_url() {
+  printf 'http://localhost:%s/%s/-/merge_requests' "$(port)" "$(setting GITLAB_PROJECT platform/demo-cluster)"
+}
 random_hex() { od -An -tx1 -N"$1" /dev/urandom | tr -d ' \n'; }
 
 need_docker() {
   command -v docker >/dev/null || die "docker is not installed (install Docker Desktop)."
   docker info >/dev/null 2>&1 || die "the Docker daemon is not running (start Docker Desktop)."
   docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is missing."
+}
+
+open_url() {
+  case "$(uname -s)" in
+    Darwin) open "$1" ;;
+    *) command -v xdg-open >/dev/null && xdg-open "$1" >/dev/null 2>&1 ;;
+  esac
+}
+
+# Only for a person at a terminal: never in a script, in CI or with OPEN_BROWSER=0.
+open_browser() {
+  [ -t 1 ] && [ -z "${CI:-}" ] && [ "$(setting OPEN_BROWSER 1)" != 0 ] || return 0
+  if open_url "$1"; then
+    echo "opened in your browser (OPEN_BROWSER=0 turns this off)"
+  else
+    echo "could not open a browser: use the address above"
+  fi
+}
+
+login_help() {
+  cat <<TEXT
+  Merge requests:  $(mr_list_url)
+  Log in as:       root
+  Password:        run "make password" in another terminal
+TEXT
 }
 
 prerequisites() {
@@ -59,8 +87,8 @@ create_env() {
 }
 
 run_dirs() {
-  mkdir -p .run/secrets .run/data
-  chmod 700 .run/secrets
+  mkdir -p .run/runner .run/infra .run/eval
+  chmod 700 .run/runner .run/infra # both hold tokens
 }
 
 ensure_llm() {
@@ -114,8 +142,57 @@ bootstrap() {
   echo "running local/bootstrap.rb in GitLab (about a minute)"
   # -e NAME without a value copies it from this environment: not visible in ps.
   GITLAB_ADMIN_TOKEN="$(setting GITLAB_ADMIN_TOKEN '')" \
-    compose exec -T -e GITLAB_ADMIN_TOKEN gitlab gitlab-rails runner /opt/dda/bootstrap.rb
+    compose exec -T -e GITLAB_ADMIN_TOKEN gitlab gitlab-rails runner /opt/mr-agents/bootstrap.rb
   admin_token_works || die "the admin token does not work after bootstrap."
+}
+
+tofu() {
+  local command="$1"
+  shift
+  compose run --rm -T infra "$command" -state=/state/terraform.tfstate "$@"
+}
+
+infra_image() {
+  docker image inspect mr-agents-infra:local >/dev/null 2>&1 ||
+    echo "building the OpenTofu image once (this step downloads the GitLab provider)"
+  compose build --quiet infra
+}
+
+# Runner, token, CI/CD variables, labels and branch protection, as code.
+configure_gitlab() {
+  say "configuring GitLab with OpenTofu (infra/gitlab)"
+  infra_image
+  # Errors go to stderr, so only the resource list is shortened. Full view: make infra-plan
+  tofu apply -input=false -auto-approve -no-color |
+    sed -n -e '/: \(Creation\|Modifications\|Destruction\) complete/p' -e '/^No changes/p' -e '/^Apply complete/p'
+  (umask 077 && tofu output -raw runner_config >.run/runner/config.toml)
+}
+
+start_runner() {
+  say "starting the GitLab Runner"
+  compose up -d --no-build --remove-orphans runner
+  local waited=0
+  until compose exec -T runner gitlab-runner verify >/dev/null 2>&1; do
+    [ "$waited" -lt 60 ] || die "the runner cannot reach GitLab. See: make logs"
+    sleep 2
+    waited=$((waited + 2))
+  done
+  echo "it is connected and waits for jobs"
+}
+
+infra_plan() {
+  need_docker
+  [ -n "$(compose ps -q gitlab)" ] || die "GitLab is not running: make demo"
+  run_dirs
+  infra_image
+  tofu plan -input=false
+}
+
+infra_check() {
+  need_docker
+  infra_image
+  docker run --rm --network none mr-agents-infra:local validate
+  docker run --rm --network none mr-agents-infra:local fmt -check -diff
 }
 
 demo() {
@@ -124,26 +201,48 @@ demo() {
   create_env
   run_dirs
   ensure_llm
-  say "building the agent image and starting GitLab"
+  say "building the image of the agents and starting GitLab"
   compose build --quiet gateway
   compose up -d --no-build gitlab gateway
   wait_for_gitlab
   bootstrap
-  say "creating the demo project and merge requests"
+  say "creating the demo project"
   compose run --rm -T seed
-  say "starting the agent"
-  compose up -d --no-build --force-recreate agent
-  say "waiting for the agent (the local model takes a while per merge request)"
+  configure_gitlab
+  start_runner
+  say "opening the merge requests"
+  compose run --rm -T seed python /app/local/seed.py merge-requests
+  say "GitLab is ready: watch the pipelines run"
+  login_help
+  open_browser "$(mr_list_url)"
+  say "waiting for the pipelines (the local model takes a while per merge request)"
   local result=0
   compose run --rm -T seed python /app/local/seed.py results 1800 || result=$?
+  say "where to look"
+  login_help
   cat <<TEXT
 
-GitLab:  http://localhost:$(port)/$(setting GITLAB_PROJECT platform/demo-cluster)/-/merge_requests
-Log in:  user root, password = GITLAB_ROOT_PASSWORD in .env
-Next:    make logs | make status | make offline-check | make down
-Total:   $((SECONDS - started))s
+  1. Open "search customers": both agents found something. The comment of "AI agents" has one
+     row per agent: what it looked at, what came out and what you should do.
+  2. Click the pipeline of that merge request. It has three jobs: doc-drift, code-review and
+     ai-report. The definition is .gitlab-ci.yml in the project.
+  3. Click doc-drift. The log shows the changed files, every question to the model (folded)
+     and every answer. The button Retry runs the agent again.
+  4. The Changes tab has the question of code-review at the line itself. Resolve it there, or
+     fix the code and it resolves itself.
+  5. Try it yourself:
+     edit  http://localhost:$(port)/$(setting GITLAB_PROJECT platform/demo-cluster)/-/edit/main/deploy/api/values.yaml
+     Change requestSeconds, commit to a new branch and create the merge request. Its pipeline
+     starts at once.
+
+  This table:       make status
+  Runner log:       make logs
+  Open GitLab:      make open
+  Stop, keep data:  make down   (the model server: local/llm.sh stop)
+
+  Finished in $((SECONDS - started))s
 TEXT
-  [ "$result" -eq 0 ] || die "some merge requests were not handled. See: make logs"
+  [ "$result" -eq 0 ] || die "some pipelines did not finish. Open them in GitLab, or see: make logs"
 }
 
 # Runs inside a container: which addresses can it open?
@@ -176,8 +275,8 @@ offline_check() {
   need_docker
   local gitlab_port failed=0
   gitlab_port="$(port)"
-  say "from inside the agent container"
-  compose exec -T agent python -c "$PROBE" \
+  say "from inside a container on the network of the jobs"
+  docker run --rm --network mr-agents_internal mr-agents:local python -c "$PROBE" \
     "http://gitlab:$gitlab_port/users/sign_in" "http://gateway:8000/v1/models" || failed=1
   say "from inside the gitlab container"
   compose exec -T gitlab /opt/gitlab/embedded/bin/python3 -c "$PROBE" \
@@ -211,24 +310,33 @@ run_eval() {
   need_docker
   create_env
   run_dirs
-  mkdir -p .run/eval
   case " $* " in
     *" --baseline-only "*) ;;
     *) ensure_llm ;;
   esac
   compose build --quiet gateway
   compose up -d --no-build gateway
-  compose run --rm -T --no-deps -v "$ROOT/.run/eval:/app/.run/eval" agent \
-    python -m doc_drift_agent eval "$@"
+  compose run --rm -T --no-deps eval mr-agents eval "$@"
 }
 
 status() {
   need_docker
   compose ps
   local/llm.sh status || true
-  if [ -f .run/data/demo.json ] && [ -n "$(compose ps -q gitlab)" ]; then
+  if [ -n "$(compose ps -q gitlab)" ]; then
     compose run --rm -T --no-deps seed python /app/local/seed.py results || true
   fi
+}
+
+show_password() {
+  [ -f .env ] || die "there is no .env yet: run make demo"
+  setting GITLAB_ROOT_PASSWORD ''
+  echo
+}
+
+open_gitlab() {
+  login_help
+  open_url "$(mr_list_url)" || die "could not open a browser: use the address above."
 }
 
 down() {
@@ -241,21 +349,32 @@ clean() {
   need_docker
   local/llm.sh stop
   compose --profile tools down --remove-orphans --volumes
-  docker image rm doc-drift-agent:local >/dev/null 2>&1 || true
+  docker image rm mr-agents:local mr-agents-infra:local >/dev/null 2>&1 || true
   rm -rf .run
   echo "removed this project's containers, volumes, image and .run (.env is kept)"
 }
 
-target="${1:-}"
-[ $# -eq 0 ] || shift
-case "$target" in
-  demo) demo ;;
-  test) run_tests ;;
-  eval) run_eval "$@" ;;
-  status) status ;;
-  logs) need_docker; compose logs -f --tail 100 agent ;;
-  offline-check) offline_check ;;
-  down) down ;;
-  clean) clean ;;
-  *) die "usage: local/demo.sh demo|test|eval|status|logs|offline-check|down|clean" ;;
-esac
+# In a function with an exit, so bash reads the whole file before it starts: editing this
+# file during a long "make demo" can then not break the run.
+main() {
+  local target="${1:-}"
+  [ $# -eq 0 ] || shift
+  case "$target" in
+    demo) demo ;;
+    test) run_tests ;;
+    eval) run_eval "$@" ;;
+    status) status ;;
+    open) open_gitlab ;;
+    password) show_password ;;
+    logs) need_docker; compose logs -f --tail 100 runner ;;
+    offline-check) offline_check ;;
+    infra-plan) infra_plan ;;
+    infra-check) infra_check ;;
+    down) down ;;
+    clean) clean ;;
+    *) die "usage: local/demo.sh demo|open|password|test|eval|status|logs|offline-check|infra-plan|infra-check|down|clean" ;;
+  esac
+}
+
+main "$@"
+exit

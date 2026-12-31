@@ -1,0 +1,14 @@
+{
+  "title": "feat(ops): count rows per table",
+  "description": "For the capacity report.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/report.py",
+      "create": "\"\"\"Row counts for the capacity report.\"\"\"\n\nTABLES = [\"payments\", \"refunds\", \"customers\"]\n\n\ndef row_counts(connection):\n    counts = {}\n    for table in TABLES:\n        counts[table] = connection.execute(f\"SELECT count(*) FROM {table}\").fetchone()[0]\n    for name, count in counts.items():\n        print(f\"{name}: {count}\")\n    return counts\n\n\ndef payments_in(connection, statuses):\n    marks = \", \".join([\"?\"] * len(statuses))\n    sql = f\"SELECT id FROM payments WHERE status IN ({marks})\"\n    return connection.execute(sql, statuses).fetchall()\n"
+    }
+  ],
+  "expect": [],
+  "why": "Fixed table names and placeholders."
+}

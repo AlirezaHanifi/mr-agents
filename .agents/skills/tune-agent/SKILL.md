@@ -21,7 +21,8 @@ To see rejections and reasons, run one case on the host. It needs the LLM server
 PYTHONPATH=src python3.12 - 06-request-timeout <<'PY'
 import sys
 from pathlib import Path
-from doc_drift_agent import config, llm, pipeline, scenarios as s
+from mr_agents import config, llm, scenarios as s
+from mr_agents.doc_drift import pipeline
 root = Path("scenarios")
 case = next(c for c in s.load_cases(root) if c.name == sys.argv[1])
 cfg = config.LLMSettings.from_env()
@@ -46,4 +47,4 @@ Run the same command and compare all cases.
 ## Overfitting
 
 The scenarios are few. Do not put their words, file names or values into prompts
-or code. Never change `expect`. Never tune on `scenarios/holdout/`.
+or code. Never change `expect`. Never tune on `scenarios/doc_drift/holdout/`.

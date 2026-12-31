@@ -1,0 +1,20 @@
+{
+  "title": "feat(api): settle payments in a batch",
+  "description": "Settles all captured payments every night.",
+  "category": "issue",
+  "demo": true,
+  "edits": [
+    {
+      "path": "app/settlement.py",
+      "create": "\"\"\"Nightly settlement of captured payments.\"\"\"\n\nimport logging\nimport os\n\nfrom app import ledger, store\n\nlog = logging.getLogger(__name__)\n\n\ndef settle_all(day):\n    settled = 0\n    for payment in store.captured_payments(day):\n        try:\n            ledger.post(payment.id, payment.amount)\n            store.mark_settled(payment.id)\n            settled += 1\n        except ledger.LedgerError:\n            pass\n    log.info(\"settled %d payments for %s\", settled, day)\n    return settled\n\n\ndef remove_lock(path):\n    try:\n        os.unlink(path)\n    except FileNotFoundError:\n        pass\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/settlement.py",
+      "contains": "except ledger.LedgerError:",
+      "rule": "swallowed-error"
+    }
+  ],
+  "why": "A payment that fails to settle disappears; a lock file that is already gone is harmless."
+}

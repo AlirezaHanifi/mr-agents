@@ -1,28 +1,11 @@
-import io
 import json
-import tarfile
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from doc_drift_agent import gitlab
-from doc_drift_agent.gitlab import GitLabClient, GitLabError, read_markdown
+from mr_agents.gitlab import GitLabClient, GitLabError
 
 TOKEN = "glpat-secret-value-that-must-not-leak"
-
-
-def archive(files: dict[str, bytes], links: tuple[str, ...] = ()) -> bytes:
-    buffer = io.BytesIO()
-    with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-        for name, data in files.items():
-            member = tarfile.TarInfo(f"repo-abc123/{name}")
-            member.size = len(data)
-            tar.addfile(member, io.BytesIO(data))
-        for name in links:
-            member = tarfile.TarInfo(f"repo-abc123/{name}")
-            member.type, member.linkname = tarfile.SYMTYPE, "/etc/passwd"
-            tar.addfile(member)
-    return buffer.getvalue()
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -64,42 +47,15 @@ class GitLabClientTest(unittest.TestCase):
     def route(self, path: str, *answers) -> None:
         Handler.routes[self.base + path] = list(answers)
 
-    def test_diffs_follow_pages_and_report_withheld_ones(self) -> None:
-        first = [{"old_path": "a.yml", "new_path": "a.yml", "diff": "@@ -1 +1 @@\n-a\n+b\n"}]
-        second = [
-            {"old_path": "gone.yml", "new_path": "gone.yml", "deleted_file": True, "diff": "@@"},
-            {"old_path": "big.yml", "new_path": "big.yml", "diff": "", "too_large": True},
-        ]
+    def test_lists_follow_pages(self) -> None:
         self.route(
-            "/merge_requests/3/diffs",
-            (200, {"X-Next-Page": "2"}, json.dumps(first).encode()),
-            (200, {"X-Next-Page": ""}, json.dumps(second).encode()),
+            "/pipelines/3/jobs",
+            (200, {"X-Next-Page": "2"}, b'[{"name": "a"}]'),
+            (200, {"X-Next-Page": ""}, b'[{"name": "b"}]'),
         )
-        diffs, withheld = self.client.mr_diffs(3)
-        self.assertEqual([d.path for d in diffs], ["a.yml", "gone.yml", "big.yml"])
-        self.assertEqual(withheld, ["big.yml"])
+        self.assertEqual([j["name"] for j in self.client.pipeline_jobs(3)], ["a", "b"])
         self.assertIn("page=2", Handler.seen[1][1])
         self.assertEqual(Handler.seen[0][2], TOKEN)
-
-    def test_markdown_files_come_from_one_archive(self) -> None:
-        data = archive(
-            {"README.md": b"# hi\n", "docs/bad.md": b"\xff ok\n", "app/x.py": b"x = 1\n"},
-            links=("docs/link.md",),
-        )
-        self.route("/repository/archive.tar.gz", (200, {}, data))
-        docs = self.client.markdown_files("abc123")
-        self.assertEqual(docs, {"README.md": "# hi\n", "docs/bad.md": "\ufffd ok\n"})
-        self.assertEqual(len(Handler.seen), 1)
-        self.assertIn("sha=abc123", Handler.seen[0][1])
-
-    def test_size_caps(self) -> None:
-        large = archive({"big.md": b"x" * (gitlab.MAX_DOC_BYTES + 1), "small.md": b"y"})
-        self.assertEqual(list(read_markdown(large)), ["small.md"])
-
-    def test_broken_archive_is_a_typed_error(self) -> None:
-        self.route("/repository/archive.tar.gz", (200, {}, b"not a tarball"))
-        with self.assertRaises(GitLabError):
-            self.client.markdown_files("abc123")
 
     def test_create_and_update_note(self) -> None:
         self.route("/merge_requests/1/notes", (201, {}, b'{"id": 9}'))
@@ -110,9 +66,9 @@ class GitLabClientTest(unittest.TestCase):
                          [("POST", "hello"), ("PUT", "bye")])  # fmt: skip
 
     def test_errors_carry_the_status_and_never_the_token(self) -> None:
-        self.route("/merge_requests", (403, {}, TOKEN.encode()))
+        self.route("/merge_requests/1", (403, {}, TOKEN.encode()))
         with self.assertRaises(GitLabError) as caught:
-            self.client.open_merge_requests()
+            self.client.merge_request(1)
         self.assertEqual(caught.exception.status, 403)
         self.assertNotIn(TOKEN, str(caught.exception))
 

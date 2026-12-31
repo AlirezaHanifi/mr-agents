@@ -8,15 +8,21 @@ description: Start the local demo, verify the results and fix common start-up er
 ## Start
 
 1. `make demo` from the repository root. It is safe to run again.
-2. It waits up to 30 minutes for the six demo merge requests.
+2. At a terminal it opens the merge requests in the browser (`OPEN_BROWSER=0`: no).
+   `make open` opens them again, `make password` prints the login password. Do not
+   run `make password` yourself: it puts the password in your transcript.
+3. It waits up to 30 minutes for the pipelines of the eleven demo merge requests.
 
 ## Verify
 
 - `make status`: containers, LLM state and the results table.
 - "as expected" `yes` means the run matched the scenario. `no: ...` is a model miss,
   not a broken setup.
-- `make logs`: one line per analysis. `.run/data/runs.jsonl` has the details.
-- `make offline-check`: GitLab and the agent cannot reach the internet.
+- The job log in GitLab has every question and answer; the artifact `ai-result/` the details.
+  `make logs` is the log of the runner.
+- Every demo merge request has a report by "AI agents", an `ai:` label and a pipeline with the
+  jobs `doc-drift`, `code-review` and `ai-report`.
+- `make offline-check`: GitLab and the jobs cannot reach the internet.
 
 ## Errors
 
@@ -32,8 +38,9 @@ description: Start the local demo, verify the results and fix common start-up er
 | GitLab is not healthy after 15 minutes | `docker compose logs gitlab`, check memory |
 | the admin token does not work after bootstrap | `docker compose logs gitlab` |
 | .env needs GITLAB_ROOT_PASSWORD and GITLAB_ADMIN_TOKEN | fill both, see `.env.example` |
-| some merge requests were not handled | `make logs`; `model_error` is retried |
-| configuration error: missing settings | the named variable is not set for the agent |
+| some pipelines did not finish | open the pipeline in GitLab; if jobs are pending, `make logs` |
+| the runner cannot reach GitLab | `make logs` |
+| configuration error: not set (job log) | the CI/CD variable is missing: `make infra-plan` |
 
 ## Stop
 

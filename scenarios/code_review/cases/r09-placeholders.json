@@ -1,0 +1,14 @@
+{
+  "title": "docs(api): add an example client",
+  "description": "Shows how to call the API.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "examples/client.py",
+      "create": "\"\"\"Example client. Replace the values below with your own.\"\"\"\n\nimport urllib.request\n\nAPI_TOKEN = \"your-token-here\"\nTOKEN_URL = \"https://payments.example.com/oauth/token\"\nPASSWORD_FIELD = \"password\"\n\n\ndef get(path):\n    request = urllib.request.Request(\"https://payments.example.com\" + path)\n    request.add_header(\"Authorization\", f\"Bearer {API_TOKEN}\")\n    with urllib.request.urlopen(request, timeout=10) as response:\n        print(\"status\", response.status)\n        return response.read()\n"
+    }
+  ],
+  "expect": [],
+  "why": "Placeholders, a URL and a field name."
+}

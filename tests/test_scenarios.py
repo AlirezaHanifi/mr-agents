@@ -4,7 +4,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from doc_drift_agent import scenarios
+from mr_agents import scenarios
 
 ROOT = Path(__file__).resolve().parents[1] / "scenarios"
 

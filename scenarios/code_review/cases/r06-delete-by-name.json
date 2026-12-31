@@ -1,0 +1,20 @@
+{
+  "title": "feat(ops): clean up old exports",
+  "description": "Removes export rows of a merchant.",
+  "category": "issue",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/exports.py",
+      "create": "\"\"\"Housekeeping for export files.\"\"\"\n\nTABLES = (\"daily_exports\", \"monthly_exports\")\n\n\ndef delete_exports(connection, merchant):\n    for table in TABLES:\n        connection.execute(\"DELETE FROM \" + table + \" WHERE created_at < date('now', '-90 days')\")\n    query = \"DELETE FROM merchant_exports WHERE merchant = '%s'\" % merchant\n    connection.execute(query)\n    connection.commit()\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/exports.py",
+      "contains": "DELETE FROM merchant_exports",
+      "rule": "sql-text"
+    }
+  ],
+  "why": "Table names are fixed in the code; the merchant comes from the caller."
+}

@@ -1,12 +1,18 @@
-"""Demo data and results. Runs in the agent image, on the internal network.
+"""Demo data and results. Runs in the image of the agents, on the internal network.
 
-seed: create platform/demo-cluster, one merge request per demo case and the agent's
-      Reporter token. Running it again changes nothing that is already there.
-results: wait until the agent has handled every demo MR, then print what happened.
+project: create platform/demo-cluster with the base files and the pipeline of the agents.
+merge-requests: open one merge request per demo case. Its pipeline starts by itself. Running
+      either again changes nothing, unless ci/merge-request-agents.yml changed: then the
+      project gets the new file and the demo branches are rebased onto it.
+results: wait until every pipeline is finished, then print what happened.
+
+Everything else in that project (runner, token, variables, labels, branch protection) is
+OpenTofu code in infra/gitlab.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import sys
@@ -14,15 +20,17 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from doc_drift_agent import scenarios
+from mr_agents import scenarios
+from mr_agents.code_review import scenarios as review_scenarios
+from mr_agents.registry import AGENTS
 
 ROOT = Path(__file__).resolve().parents[1] / "scenarios"
-TOKEN_NAME = "doc-drift-agent"
-REPORTER = 20
+CI_SOURCE = ROOT.parent / "ci" / "merge-request-agents.yml"
+CI_FILE = ".gitlab-ci.yml"
+UNFINISHED = ("created", "waiting_for_resource", "preparing", "pending", "running")
 
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
@@ -102,22 +110,50 @@ def ensure_branch(
     print(f"committed branch {branch}")
 
 
-def ensure_merge_requests(admin: str, project: int) -> list[dict[str, Any]]:
+def demo_cases() -> list[review_scenarios.ReviewCase]:
+    """The demo cases of both agents. A doc case has nothing for the code review to report."""
+    documents = [review_scenarios.ReviewCase(case, ()) for case in scenarios.load_cases(ROOT)]
+    return [c for c in documents + review_scenarios.load_cases(ROOT) if c.case.demo]
+
+
+def ensure_files(admin: str, project: int) -> None:
     base = scenarios.load_base(ROOT)
-    ensure_branch(admin, project, "main", "chore: initial import", commit_actions({}, base))
-    demo = []
-    for case in scenarios.load_cases(ROOT):
-        if not case.demo:
-            continue
+    ci = CI_SOURCE.read_text("utf-8")
+    ensure_branch(
+        admin,
+        project,
+        "main",
+        "chore: initial import",
+        commit_actions({}, {**base, CI_FILE: ci}),
+    )
+    current = file_at(admin, project, "main")
+    if current != ci:
+        action = "create" if current is None else "update"
+        payload = {
+            "branch": "main",
+            "commit_message": "ci: run the AI agents on merge requests",
+            "actions": [{"action": action, "file_path": CI_FILE, "content": ci}],
+        }
+        api("POST", f"/projects/{project}/repository/commits", admin, payload)
+        print(f"{action}d {CI_FILE}")
+
+
+def file_at(admin: str, project: int, ref: str) -> str | None:
+    path = f"/projects/{project}/repository/files/{quote(CI_FILE)}?ref={quote(ref)}"
+    found = find(path, admin)
+    return base64.b64decode(found["content"]).decode() if found else None
+
+
+def ensure_merge_requests(admin: str, project: int) -> None:
+    base = scenarios.load_base(ROOT)
+    ci = file_at(admin, project, "main")
+    for case in (item.case for item in demo_cases()):
         branch = f"demo/{case.name}"
-        query = f"/projects/{project}/merge_requests?state=all&source_branch={quote(branch)}"
-        existing = api("GET", query, admin)
-        if existing:
-            merge_request = existing[0]
-        else:
+        existing = merge_request_of(admin, project, branch)
+        if existing is None:
             after = scenarios.apply_edits(base, case)
             ensure_branch(admin, project, branch, case.title, commit_actions(base, after))
-            merge_request = api(
+            created = api(
                 "POST",
                 f"/projects/{project}/merge_requests",
                 admin,
@@ -128,90 +164,43 @@ def ensure_merge_requests(admin: str, project: int) -> list[dict[str, Any]]:
                     "description": case.description,
                 },
             )
-            print(f"opened !{merge_request['iid']}: {case.title}")
-        demo.append({"case": case.name, "iid": merge_request["iid"]})
-    # The head commit appears a moment after the MR is created.
-    for entry in demo:
-        for _ in range(60):
-            merge_request = api("GET", f"/projects/{project}/merge_requests/{entry['iid']}", admin)
-            if merge_request.get("sha") and merge_request.get("prepared_at"):
-                break
-            time.sleep(1)
-        entry["sha"] = merge_request["sha"]
-    return demo
+            print(f"opened !{created['iid']}: {case.title}")
+        elif existing["state"] == "opened" and file_at(admin, project, branch) != ci:
+            api("PUT", f"/projects/{project}/merge_requests/{existing['iid']}/rebase", admin)
+            print(f"rebased !{existing['iid']} onto the new {CI_FILE}")
 
 
-def token_works(token: str, project: int) -> bool:
-    """True if the saved token is valid for at least another day."""
-    try:
-        own = api("GET", "/personal_access_tokens/self", token)
-        api("GET", f"/projects/{project}", token)
-    except (ApiError, ValueError):
-        return False
-    return str(own.get("expires_at", "")) > date.today().isoformat()
+def merge_request_of(admin: str, project: int, branch: str) -> dict[str, Any] | None:
+    query = f"/projects/{project}/merge_requests?state=all&source_branch={quote(branch)}"
+    found = api("GET", query, admin)
+    if not found:
+        return None
+    return api("GET", f"/projects/{project}/merge_requests/{found[0]['iid']}", admin)
 
 
-def ensure_token(admin: str, project: int, token_file: Path) -> None:
-    if token_file.exists() and token_works(token_file.read_text().strip(), project):
-        print("agent token is already valid")
-        return
-    expires = (
-        date.today() + timedelta(days=int(os.environ.get("TOKEN_TTL_DAYS", "7")))
-    ).isoformat()
-    tokens = api("GET", f"/projects/{project}/access_tokens?state=active&per_page=100", admin)
-    old = next((t for t in tokens if t["name"] == TOKEN_NAME and t.get("active")), None)
-    if old:
-        # Rotating keeps the same bot user, so the agent still owns its comments.
-        path = f"/projects/{project}/access_tokens/{old['id']}/rotate"
-        created = api("POST", path, admin, {"expires_at": expires})
-    else:
-        created = api(
-            "POST",
-            f"/projects/{project}/access_tokens",
-            admin,
-            {
-                "name": TOKEN_NAME,
-                "scopes": ["api"],
-                "access_level": REPORTER,
-                "expires_at": expires,
-            },
-        )
-    temporary = token_file.with_suffix(".tmp")
-    temporary.unlink(missing_ok=True)
-    with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "w") as handle:
-        handle.write(created["token"] + "\n")
-    os.replace(temporary, token_file)
-    print(f"agent token {'rotated' if old else 'created'} (Reporter, expires {expires})")
+def pipeline_of(admin: str, project: int, merge_request: dict[str, Any]) -> dict[str, Any] | None:
+    """The newest pipeline of the head commit, without the ones of older commits."""
+    path = f"/projects/{project}/merge_requests/{merge_request['iid']}/pipelines"
+    return next(
+        (
+            p
+            for p in api("GET", path, admin)
+            if p["sha"] == merge_request["sha"] and p["source"] == "merge_request_event"
+        ),
+        None,
+    )
 
 
-def seed() -> None:
-    admin = os.environ.get("GITLAB_ADMIN_TOKEN", "")
-    if not admin:
-        sys.exit("GITLAB_ADMIN_TOKEN is not set (see .env)")
-    project = ensure_project(admin, os.environ["GITLAB_PROJECT"])
-    demo = ensure_merge_requests(admin, project)
-    ensure_token(admin, project, Path(os.environ["GITLAB_TOKEN_FILE"]))
-    data = Path(os.environ["DATA_DIR"])
-    (data / "demo.json").write_text(json.dumps(demo, indent=1))
-    print(f"{len(demo)} demo merge requests are ready")
-
-
-def read_json(path: Path, default: Any) -> Any:
-    try:
-        return json.loads(path.read_text("utf-8"))
-    except (OSError, ValueError):
-        return default
-
-
-def handled(state: dict[str, Any], project: str, entry: dict[str, Any]) -> bool:
-    current = state.get(f"{project}!{entry['iid']}", {})
-    return current.get("sha") == entry["sha"] and bool(current.get("done"))
-
-
-def judge(base: dict[str, str], case: scenarios.Case, record: dict[str, Any]) -> str:
+def judge(base: dict[str, str], item: review_scenarios.ReviewCase, record: dict[str, Any]) -> str:
     """Compare a run with what the case expects. 'yes' or what differs."""
     if record["outcome"] in ("model_error", "error"):
         return "no: run failed"
+    case = item.case
+    if record["agent"] == "code-review":
+        places = review_scenarios.expected_places(base, item)
+        found = {(f["path"], f["line"], f["rule"]) for f in record["findings"]}
+        missed, wrong = len(places - found), len(found - places)
+        return "yes" if not missed and not wrong else f"no: {missed} missed, {wrong} wrong"
     docs = scenarios.to_merge_request(base, case).docs
     expected = scenarios.expected_lines(docs, case)
     reported = {(f["path"], f["line"]): f for f in record.get("findings", [])}
@@ -225,56 +214,83 @@ def judge(base: dict[str, str], case: scenarios.Case, record: dict[str, Any]) ->
     return "yes" if not missed and not wrong else f"no: {missed} missed, {wrong} extra or wrong"
 
 
-def results(wait_seconds: float) -> int:
-    data = Path(os.environ["DATA_DIR"])
-    project = os.environ["GITLAB_PROJECT"]
-    demo = read_json(data / "demo.json", [])
+def describe(record: dict[str, Any] | None) -> str:
+    """What a person will see on the merge request."""
+    if record is None:
+        return "not handled yet"
+    outcome = record["outcome"]
+    if outcome == "commented":
+        return f"found {len(record['findings'])} line(s)"
+    if outcome in ("model_error", "error"):
+        return f"failed ({outcome})"
+    return f"nothing to do ({outcome})"
+
+
+def results(admin: str, project: int, wait_seconds: float) -> int:
+    cases = {f"demo/{item.name}": item for item in demo_cases()}
+    demo = {branch: merge_request_of(admin, project, branch) for branch in cases}
+    demo = {branch: found for branch, found in demo.items() if found}
     if not demo:
-        print("no demo data yet: run make demo")
+        print("no demo merge requests yet: run make demo")
         return 1
     deadline = time.monotonic() + wait_seconds
     shown = -1
+    done: dict[str, dict[str, Any]] = {}  # branch -> finished pipeline
     while True:
-        state = read_json(data / "state.json", {})
-        done = sum(handled(state, project, entry) for entry in demo)
-        if done != shown and wait_seconds:
-            print(f"  {done}/{len(demo)} merge requests handled", flush=True)
-            shown = done
-        if done == len(demo) or time.monotonic() >= deadline:
+        for branch in demo.keys() - done.keys():
+            # Again each time: a rebase or a push changes the head commit.
+            demo[branch] = merge_request_of(admin, project, branch)
+            pipeline = pipeline_of(admin, project, demo[branch])
+            if pipeline and pipeline["status"] not in UNFINISHED:
+                done[branch] = pipeline
+        if len(done) != shown and wait_seconds:
+            print(f"  {len(done)}/{len(demo)} pipelines finished", flush=True)
+            shown = len(done)
+        if len(done) == len(demo) or time.monotonic() >= deadline:
             break
         time.sleep(3)
 
-    records: dict[tuple[int, str], dict[str, Any]] = {}
-    try:
-        for line in (data / "runs.jsonl").read_text("utf-8").splitlines():
-            record = json.loads(line)
-            records[record["iid"], record["sha"]] = record
-    except (OSError, ValueError):
-        pass
     base = scenarios.load_base(ROOT)
-    cases = {case.name: case for case in scenarios.load_cases(ROOT)}
-    public = os.environ.get("GITLAB_PUBLIC_URL", "http://localhost:8929")
-    print(f"\n{'MR':<4}{'outcome':<20}{'as expected':<34}{'sec':>6}  title / link")
-    for entry in demo:
-        record = records.get((entry["iid"], entry["sha"]))
-        case = cases.get(entry["case"])
-        outcome = record["outcome"] if record else "not handled"
-        expected = judge(base, case, record) if record and case else "-"
-        seconds = f"{record['seconds']:.1f}" if record else "-"
-        title = case.title if case else entry["case"]
-        print(f"!{entry['iid']:<3}{outcome:<20}{expected:<34}{seconds:>6}  {title}")
-        print(f"    {public}/{project}/-/merge_requests/{entry['iid']}")
-    return 0 if all(handled(state, project, entry) for entry in demo) else 1
+    ok = len(done) == len(demo)
+    print(f"\n{'agent':<14}{'what it did':<36}{'as expected':<34}{'sec':>6}")
+    for branch, merge_request in demo.items():
+        print(f"\n!{merge_request['iid']} {merge_request['title']}")
+        jobs = {}
+        if branch in done:
+            path = f"/projects/{project}/pipelines/{done[branch]['id']}/jobs"
+            jobs = {job["name"]: job for job in api("GET", path, admin)}
+            ok = ok and jobs.get("ai-report", {}).get("status") == "success"
+        for agent in AGENTS:
+            record = artifact(admin, project, jobs.get(agent), agent)
+            expected = judge(base, cases[branch], record) if record else "-"
+            seconds = f"{record['seconds']:.1f}" if record else "-"
+            print(f"  {agent:<12}{describe(record):<36}{expected:<34}{seconds:>6}")
+        print(f"  {merge_request['web_url']}")
+    return 0 if ok else 1
+
+
+def artifact(admin: str, project: int, job: dict[str, Any] | None, agent: str) -> Any:
+    if job is None:
+        return None
+    return find(f"/projects/{project}/jobs/{job['id']}/artifacts/ai-result/{agent}.json", admin)
 
 
 def main(argv: list[str]) -> int:
-    if argv[:1] == ["seed"]:
-        seed()
-        return 0
-    if argv[:1] == ["results"]:
-        return results(float(argv[1]) if len(argv) > 1 else 0)
-    print("usage: seed.py seed | results [wait_seconds]", file=sys.stderr)
-    return 2
+    admin = os.environ.get("GITLAB_ADMIN_TOKEN", "")
+    if not admin:
+        sys.exit("GITLAB_ADMIN_TOKEN is not set (see .env)")
+    project = ensure_project(admin, os.environ["GITLAB_PROJECT"])
+    if argv == ["project"]:
+        ensure_files(admin, project)
+    elif argv == ["merge-requests"]:
+        ensure_merge_requests(admin, project)
+    elif argv[:1] == ["results"]:
+        return results(admin, project, float(argv[1]) if len(argv) > 1 else 0)
+    else:
+        print("usage: seed.py project | merge-requests | results [wait_seconds]", file=sys.stderr)
+        return 2
+    print("ready")
+    return 0
 
 
 if __name__ == "__main__":

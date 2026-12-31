@@ -1,0 +1,14 @@
+{
+  "title": "feat: cache exchange rates in Redis",
+  "description": "Reads the rate from the cache first and asks the rate service otherwise.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/exchange_rates.py",
+      "create": "\"\"\"Exchange rates, cached for a few minutes.\"\"\"\n\nimport logging\nfrom contextlib import suppress\nfrom decimal import Decimal\n\nfrom redis import Redis, RedisError\n\nfrom app.rate_service import RateService\n\nlogger = logging.getLogger(__name__)\n\nTTL_SECONDS = 300\nAPI_KEY_SETTING = \"RATE_SERVICE_API_KEY\"\n\n\ndef _cached(cache: Redis, name: str) -> Decimal | None:\n    try:\n        value = cache.get(name)\n    except RedisError:\n        return None  # the cache is optional, the caller asks the service\n    return Decimal(value.decode()) if value else None\n\n\ndef get_rate(cache: Redis, service: RateService, base: str, quote: str) -> Decimal:\n    name = f\"rate:{base}:{quote}\"\n    rate = _cached(cache, name)\n    if rate is not None:\n        return rate\n    rate = service.fetch(base, quote)\n    logger.info(\"fetched rate %s/%s\", base, quote)\n    with suppress(RedisError):  # only the cache, the rate is returned anyway\n        cache.set(name, str(rate), ex=TTL_SECONDS)\n    return rate\n"
+    }
+  ],
+  "expect": [],
+  "why": "The cache is optional: without it the rate comes from the service. The constant is the name of a setting, and currency codes are ordinary values."
+}

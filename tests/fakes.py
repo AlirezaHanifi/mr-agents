@@ -3,7 +3,7 @@
 import copy
 import json
 
-from doc_drift_agent.llm import AssistantMessage, ToolCall
+from mr_agents.llm import AssistantMessage, ToolCall
 
 
 def call(name, arguments):

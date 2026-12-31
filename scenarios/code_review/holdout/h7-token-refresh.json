@@ -1,0 +1,18 @@
+{
+  "title": "feat: refresh the ledger access token before it expires",
+  "description": "Keeps one token in memory and renews it early. Adds the settings to the example file.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/ledger_auth.py",
+      "create": "\"\"\"Access token for the ledger service.\"\"\"\n\nimport logging\nimport os\nimport time\n\nfrom app.http import post_json\n\nlogger = logging.getLogger(__name__)\n\nTOKEN_PATH = \"/oauth/token\"\nCLIENT_SECRET_FILE = \"/run/secrets/ledger-client\"\nRENEW_EARLY_SECONDS = 60\n\n\nclass LedgerAuth:\n    def __init__(self, base_url: str) -> None:\n        self._url = base_url + TOKEN_PATH\n        self._token = \"\"\n        self._expires_at = 0.0\n\n    def token(self) -> str:\n        if time.time() > self._expires_at - RENEW_EARLY_SECONDS:\n            self._renew()\n        return self._token\n\n    def _renew(self) -> None:\n        with open(CLIENT_SECRET_FILE, encoding=\"utf-8\") as file:\n            secret = file.read().strip()\n        answer = post_json(self._url, {\"client_id\": os.environ[\"LEDGER_CLIENT_ID\"], \"client_secret\": secret})\n        self._token = answer[\"access_token\"]\n        self._expires_at = time.time() + answer[\"expires_in\"]\n        logger.info(\"ledger token renewed, valid for %d seconds\", answer[\"expires_in\"])\n"
+    },
+    {
+      "path": "deploy/api/local.env",
+      "create": "# Values for a run on your own machine. Nothing here works anywhere else.\nLEDGER_URL=http://localhost:8090\nLEDGER_CLIENT_ID=local-demo\nLEDGER_CLIENT_SECRET=your-client-secret-here\n\n# Database and cache from compose\nDATABASE_URL=postgresql://localhost:5432/payments\nREDIS_URL=redis://localhost:6379/0\n\n# Behaviour\nDB_POOL_SIZE=2\nIDEMPOTENCY_TTL_HOURS=1\nLOG_LEVEL=debug\nLOG_FORMAT=text\nREQUEST_TIMEOUT_SECONDS=30\n"
+    }
+  ],
+  "expect": [],
+  "why": "The names that sound like secrets hold a URL path, a file path and an obvious dummy. The log line says that the token was renewed, not what it is."
+}
