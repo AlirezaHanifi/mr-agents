@@ -1,0 +1,15 @@
+{
+  "title": "chore: collect unused images earlier",
+  "description": "Agent nodes were close to full.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "inventory/hosts.yml",
+      "find": "image_gc_high_threshold: 85",
+      "replace": "image_gc_high_threshold: 80"
+    }
+  ],
+  "expect": [],
+  "why": "No document mentions this setting."
+}

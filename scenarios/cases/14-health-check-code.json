@@ -1,0 +1,14 @@
+{
+  "title": "feat(api): add a readiness helper",
+  "description": "Code only.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/health.py",
+      "create": "\"\"\"Readiness helper.\"\"\"\n\n\ndef is_ready(database_ok: bool, cache_ok: bool) -> bool:\n    return database_ok and cache_ok\n"
+    }
+  ],
+  "expect": [],
+  "why": "No configuration changes."
+}

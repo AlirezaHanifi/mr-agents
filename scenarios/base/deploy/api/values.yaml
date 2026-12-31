@@ -1,0 +1,34 @@
+image:
+  repository: registry.example.internal/copperfinch/payments-api
+  tag: "2.14.0"
+
+replicaCount: 2
+
+service:
+  port: 8080
+
+timeouts:
+  requestSeconds: 30
+  shutdownGraceSeconds: 20
+
+rateLimit:
+  perMinute: 600
+
+logging:
+  level: info
+  retentionDays: 14
+
+tracing:
+  sampleRate: 0.1
+  retentionDays: 14
+
+probes:
+  readinessPeriodSeconds: 10
+  startupFailureThreshold: 30
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi

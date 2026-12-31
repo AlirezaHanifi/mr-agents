@@ -1,0 +1,34 @@
+{
+  "title": "fix(api): allow slow ledger calls up to 45 seconds",
+  "description": "Some settlement calls were cut off while the ledger was still working.",
+  "category": "drift",
+  "demo": true,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "requestSeconds: 30",
+      "replace": "requestSeconds: 45"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/api-configuration.md",
+      "contains": "| `timeouts.requestSeconds` |",
+      "verdict": "stale",
+      "must_include": "45"
+    },
+    {
+      "path": "README.md",
+      "contains": "longer than half a minute",
+      "verdict": "stale",
+      "must_include": "45"
+    },
+    {
+      "path": "docs/runbooks/deploy-api.md",
+      "contains": "request after 30 seconds",
+      "verdict": "stale",
+      "must_include": "45"
+    }
+  ],
+  "why": "One line says it in words; the decision record and changelog are history and 30 days of backups is unrelated."
+}

@@ -1,0 +1,15 @@
+{
+  "title": "docs: add a disk space check to the database runbook",
+  "description": "Documentation only.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "docs/runbooks/database.md",
+      "find": "## Slow queries",
+      "replace": "## Disk space\n\nIf writes start to fail, check how full the volume is:\n\n```bash\nkubectl -n payments exec statefulset/postgres -- df -h\n```\n\n## Slow queries"
+    }
+  ],
+  "expect": [],
+  "why": "No configuration changes."
+}

@@ -1,0 +1,34 @@
+{
+  "title": "chore: upgrade cert-manager to 1.16.1",
+  "description": "The manifest is already on the mirror.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "inventory/hosts.yml",
+      "find": "cert_manager_version: 1.15.3",
+      "replace": "cert_manager_version: 1.16.1"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/reference/cluster-facts.md",
+      "contains": "| cert-manager |",
+      "verdict": "stale",
+      "must_include": "1.16.1"
+    },
+    {
+      "path": "docs/runbooks/certificates.md",
+      "contains": "kubectl apply -f https://mirror.example.internal",
+      "verdict": "stale",
+      "must_include": "1.16.1"
+    },
+    {
+      "path": "docs/runbooks/certificates.md",
+      "contains": "docs.example.internal/cert-manager/",
+      "verdict": "stale",
+      "must_include": "1.16.1"
+    }
+  ],
+  "why": "The apply command and the versioned docs link would install or describe the old release."
+}

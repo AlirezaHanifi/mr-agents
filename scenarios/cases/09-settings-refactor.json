@@ -1,0 +1,25 @@
+{
+  "title": "refactor(api): read integer settings through one helper",
+  "description": "No behaviour change.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/settings.py",
+      "find": "import os\n\n",
+      "replace": "import os\n\n\ndef _int(name: str, default: int) -> int:\n    return int(os.environ.get(name, str(default)))\n\n\n"
+    },
+    {
+      "path": "app/settings.py",
+      "find": "DB_POOL_SIZE = int(os.environ.get(\"DB_POOL_SIZE\", \"10\"))",
+      "replace": "DB_POOL_SIZE = _int(\"DB_POOL_SIZE\", 10)"
+    },
+    {
+      "path": "app/settings.py",
+      "find": "IDEMPOTENCY_TTL_HOURS = int(os.environ.get(\"IDEMPOTENCY_TTL_HOURS\", \"24\"))",
+      "replace": "IDEMPOTENCY_TTL_HOURS = _int(\"IDEMPOTENCY_TTL_HOURS\", 24)"
+    }
+  ],
+  "expect": [],
+  "why": "Names and defaults are the same."
+}

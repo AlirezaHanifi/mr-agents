@@ -1,0 +1,16 @@
+[project]
+name = "doc-drift-agent"
+version = "0.1.0"
+description = "Finds documentation that a merge request made stale"
+requires-python = ">=3.12"
+license = "MIT"
+dependencies = []  # on purpose: the image is built without internet
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.per-file-ignores]
+"src/doc_drift_agent/prompts.py" = ["E501"]

@@ -1,0 +1,28 @@
+{
+  "title": "chore(api): keep application logs for three weeks",
+  "description": "Incident reviews sometimes start after the logs are already gone.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "level: info\n  retentionDays: 14",
+      "replace": "level: info\n  retentionDays: 21"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/api-configuration.md",
+      "contains": "| `logging.retentionDays` |",
+      "verdict": "stale",
+      "must_include": "21"
+    },
+    {
+      "path": "docs/runbooks/deploy-api.md",
+      "contains": "Application logs are kept for 14 days",
+      "verdict": "stale",
+      "must_include": "21"
+    }
+  ],
+  "why": "Two documents state log retention; certificate renewal also says 14 days but means something else."
+}

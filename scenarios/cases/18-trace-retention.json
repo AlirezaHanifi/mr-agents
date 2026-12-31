@@ -1,0 +1,15 @@
+{
+  "title": "chore(api): keep traces for one week",
+  "description": "Trace storage grows quickly. Only tracing is affected.",
+  "category": "near_miss",
+  "demo": false,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "sampleRate: 0.1\n  retentionDays: 14",
+      "replace": "sampleRate: 0.1\n  retentionDays: 7"
+    }
+  ],
+  "expect": [],
+  "why": "The documented retentionDays and 14 days are about logs and certificates, not traces."
+}

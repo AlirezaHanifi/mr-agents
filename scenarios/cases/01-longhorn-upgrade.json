@@ -1,0 +1,45 @@
+{
+  "title": "chore: upgrade Longhorn to 1.7.1",
+  "description": "Picks up the newer chart. Volumes were healthy before the change.",
+  "category": "drift",
+  "demo": true,
+  "edits": [
+    {
+      "path": "inventory/hosts.yml",
+      "find": "longhorn_version: 1.6.2",
+      "replace": "longhorn_version: 1.7.1"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/reference/cluster-facts.md",
+      "contains": "| Longhorn chart | 1.6.2 |",
+      "verdict": "stale",
+      "must_include": "1.7.1"
+    },
+    {
+      "path": "README.md",
+      "contains": "Storage is provided by Longhorn 1.6.2",
+      "verdict": "stale",
+      "must_include": "1.7.1"
+    },
+    {
+      "path": "docs/runbooks/storage-upgrade.md",
+      "contains": "The cluster runs Longhorn 1.6.2.",
+      "verdict": "stale",
+      "must_include": "1.7.1"
+    },
+    {
+      "path": "docs/runbooks/storage-upgrade.md",
+      "contains": "newest release that supports k3s",
+      "verdict": "reverify"
+    },
+    {
+      "path": "docs/runbooks/storage-upgrade.md",
+      "contains": "--namespace longhorn-system --version 1.6.2",
+      "verdict": "stale",
+      "must_include": "1.7.1"
+    }
+  ],
+  "why": "Current state and reinstall command are stale; the support claim needs a person; the changelog and decision 0001 are history."
+}

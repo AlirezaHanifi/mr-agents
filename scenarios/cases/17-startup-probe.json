@@ -1,0 +1,15 @@
+{
+  "title": "fix(deploy): give slow starts more probe attempts",
+  "description": "The startup probe now allows 60 failures before a restart.",
+  "category": "near_miss",
+  "demo": true,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "startupFailureThreshold: 30",
+      "replace": "startupFailureThreshold: 60"
+    }
+  ],
+  "expect": [],
+  "why": "Every 30 in the documents is a timeout, a backup period or a k3s version, not this count."
+}

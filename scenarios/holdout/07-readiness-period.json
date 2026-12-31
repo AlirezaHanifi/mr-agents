@@ -1,0 +1,15 @@
+{
+  "title": "fix(deploy): check readiness more often",
+  "description": "The readiness probe now runs every 5 seconds.",
+  "category": "near_miss",
+  "demo": false,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "readinessPeriodSeconds: 10",
+      "replace": "readinessPeriodSeconds: 5"
+    }
+  ],
+  "expect": [],
+  "why": "Every 10 in the documents is a pool size or a query duration."
+}

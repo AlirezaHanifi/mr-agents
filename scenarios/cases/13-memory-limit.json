@@ -1,0 +1,15 @@
+{
+  "title": "fix(api): raise the pod memory limit",
+  "description": "Pods were restarted for running out of memory during the nightly batch.",
+  "category": "quiet",
+  "demo": true,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "memory: 512Mi",
+      "replace": "memory: 768Mi"
+    }
+  ],
+  "expect": [],
+  "why": "Only the changelog and decision 0002 mention 512Mi, and both are history."
+}

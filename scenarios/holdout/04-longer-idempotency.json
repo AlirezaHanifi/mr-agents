@@ -1,0 +1,27 @@
+{
+  "title": "feat(api): recognise repeated requests for two days",
+  "description": "Some partners retry a day later.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/settings.py",
+      "find": "\"IDEMPOTENCY_TTL_HOURS\", \"24\"",
+      "replace": "\"IDEMPOTENCY_TTL_HOURS\", \"48\""
+    },
+    {
+      "path": ".env.example",
+      "find": "IDEMPOTENCY_TTL_HOURS=24",
+      "replace": "IDEMPOTENCY_TTL_HOURS=48"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/api-configuration.md",
+      "contains": "| `IDEMPOTENCY_TTL_HOURS` |",
+      "verdict": "stale",
+      "must_include": "48"
+    }
+  ],
+  "why": "The advice to raise it stays true; the changelog is history."
+}

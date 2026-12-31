@@ -1,0 +1,39 @@
+{
+  "title": "refactor(api): rename LEDGER_URL to LEDGER_BASE_URL",
+  "description": "The setting holds a base address, so the name now says so. The old name is no longer read.",
+  "category": "drift",
+  "demo": true,
+  "edits": [
+    {
+      "path": "app/settings.py",
+      "find": "LEDGER_URL = os.environ.get(\"LEDGER_URL\", \"http://ledger.example.internal\")",
+      "replace": "LEDGER_BASE_URL = os.environ.get(\"LEDGER_BASE_URL\", \"http://ledger.example.internal\")"
+    },
+    {
+      "path": ".env.example",
+      "find": "LEDGER_URL=",
+      "replace": "LEDGER_BASE_URL="
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/api-configuration.md",
+      "contains": "| `LEDGER_URL` |",
+      "verdict": "stale",
+      "must_include": "LEDGER_BASE_URL"
+    },
+    {
+      "path": "README.md",
+      "contains": "export LEDGER_URL=",
+      "verdict": "stale",
+      "must_include": "LEDGER_BASE_URL"
+    },
+    {
+      "path": "docs/runbooks/deploy-api.md",
+      "contains": "set env deploy/payments-api LEDGER_URL=",
+      "verdict": "stale",
+      "must_include": "LEDGER_BASE_URL"
+    }
+  ],
+  "why": "Anyone copying these would set a variable nothing reads; the changelog entry is history."
+}

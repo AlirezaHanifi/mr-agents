@@ -1,0 +1,31 @@
+{
+  "title": "refactor(api): remove the configurable idempotency TTL",
+  "description": "Keys now follow the retention of the Redis instance, so the setting is gone.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/settings.py",
+      "find": "IDEMPOTENCY_TTL_HOURS = int(os.environ.get(\"IDEMPOTENCY_TTL_HOURS\", \"24\"))\n",
+      "replace": ""
+    },
+    {
+      "path": ".env.example",
+      "find": "IDEMPOTENCY_TTL_HOURS=24\n",
+      "replace": ""
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/api-configuration.md",
+      "contains": "| `IDEMPOTENCY_TTL_HOURS` |",
+      "verdict": "reverify"
+    },
+    {
+      "path": "docs/runbooks/deploy-api.md",
+      "contains": "consider raising `IDEMPOTENCY_TTL_HOURS`",
+      "verdict": "reverify"
+    }
+  ],
+  "why": "The table row and the advice refer to a setting that no longer exists and a person must decide what replaces them; the changelog is history."
+}

@@ -1,0 +1,15 @@
+{
+  "title": "feat(api): add a separate connect timeout",
+  "description": "Fail fast when a dependency is unreachable.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "requestSeconds: 30\n",
+      "replace": "requestSeconds: 30\n  connectSeconds: 5\n"
+    }
+  ],
+  "expect": [],
+  "why": "A new key makes no existing line wrong."
+}

@@ -1,0 +1,30 @@
+{
+  "title": "feat(api): raise the default database pool size to 15",
+  "description": "Documentation is updated in this merge request.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/settings.py",
+      "find": "\"DB_POOL_SIZE\", \"10\"",
+      "replace": "\"DB_POOL_SIZE\", \"15\""
+    },
+    {
+      "path": ".env.example",
+      "find": "DB_POOL_SIZE=10",
+      "replace": "DB_POOL_SIZE=15"
+    },
+    {
+      "path": "docs/api-configuration.md",
+      "find": "| `DB_POOL_SIZE` | `10` |",
+      "replace": "| `DB_POOL_SIZE` | `15` |"
+    },
+    {
+      "path": "docs/runbooks/database.md",
+      "find": "at most 10 database connections",
+      "replace": "at most 15 database connections"
+    }
+  ],
+  "expect": [],
+  "why": "Current statements are updated; the advice naming the setting stays true."
+}

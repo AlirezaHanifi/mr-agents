@@ -1,0 +1,117 @@
+# gitlab and agent are on an internal network with no route out.
+# The gateway is the only door: your browser -> GitLab, and the agent -> LLM.
+name: doc-drift-agent
+
+x-app: &app
+  image: doc-drift-agent:local
+  pull_policy: never
+  user: "${DDA_UID:-10001}:${DDA_GID:-10001}"
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-agent-env: &agent-env
+  GITLAB_URL: http://gitlab:${GITLAB_PORT:-8929}
+  GITLAB_PROJECT: ${GITLAB_PROJECT:-platform/demo-cluster}
+  GITLAB_TOKEN_FILE: /run/dda/agent_token
+  DATA_DIR: /data
+  POLL_SECONDS: ${POLL_SECONDS:-10}
+  LLM_BASE_URL: http://gateway:8000/v1
+  LLM_MODEL: ${LLM_MODEL:-mlx-community/Qwen3.5-4B-MLX-4bit}
+  LLM_API_KEY: ${LLM_API_KEY:-}
+  LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-300}
+  AGENT_MAX_STEPS: ${AGENT_MAX_STEPS:-8}
+
+services:
+  gitlab:
+    image: gitlab/gitlab-ce:19.7.0-ce.0
+    hostname: gitlab
+    restart: unless-stopped
+    shm_size: 256m
+    environment:
+      GITLAB_ROOT_PASSWORD: ${GITLAB_ROOT_PASSWORD:?run "make demo" to create .env}
+      # Trimmed for a laptop: about 2.7 GB of memory.
+      GITLAB_OMNIBUS_CONFIG: >-
+        external_url 'http://localhost:${GITLAB_PORT:-8929}';
+        puma['worker_processes']=0;
+        sidekiq['concurrency']=5;
+        prometheus_monitoring['enable']=false;
+        gitlab_kas['enable']=false;
+        registry['enable']=false;
+        gitlab_rails['env']={'MALLOC_CONF'=>'dirty_decay_ms:1000,muzzy_decay_ms:1000'};
+        postgresql['shared_buffers']='128MB';
+        gitlab_rails['usage_ping_enabled']=false
+    volumes:
+      - gitlab-config:/etc/gitlab
+      - gitlab-logs:/var/log/gitlab
+      - gitlab-data:/var/opt/gitlab
+      - ./local/bootstrap.rb:/opt/dda/bootstrap.rb:ro
+    networks: [internal]
+    healthcheck:
+      # The image's own script reports success while GitLab is still being configured
+      # (its settings file does not exist yet), so require that file too.
+      test:
+        - CMD-SHELL
+        - >-
+          test -f /opt/gitlab/etc/gitlab-healthcheck-rc &&
+          /opt/gitlab/bin/gitlab-healthcheck --fail --max-time 10
+      interval: 10s
+      timeout: 30s
+      retries: 6
+      start_period: 15m
+
+  gateway:
+    <<: *app
+    build:
+      context: .
+      network: none
+      args:
+        BASE_IMAGE: ${BASE_IMAGE:-python:3.12-slim}
+    pull_policy: build
+    restart: unless-stopped
+    command: ["python", "/app/local/gateway.py"]
+    environment:
+      GATEWAY_FORWARDS: "8929:gitlab:${GITLAB_PORT:-8929},8000:${LLM_UPSTREAM:-host.docker.internal:8000}"
+    ports:
+      - "127.0.0.1:${GITLAB_PORT:-8929}:8929"
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    networks: [internal, edge]
+    mem_limit: 128m
+
+  agent:
+    <<: *app
+    restart: unless-stopped
+    environment: *agent-env
+    volumes:
+      - ./.run/secrets:/run/dda:ro
+      - ./.run/data:/data
+    networks: [internal]
+    depends_on: [gateway]
+    mem_limit: 256m
+
+  # One-off helper: creates the demo data and prints the results table.
+  # Only this container ever receives the admin token.
+  seed:
+    <<: *app
+    profiles: [tools]
+    command: ["python", "/app/local/seed.py", "seed"]
+    environment:
+      <<: *agent-env
+      GITLAB_ADMIN_TOKEN: ${GITLAB_ADMIN_TOKEN:-}
+      GITLAB_PUBLIC_URL: http://localhost:${GITLAB_PORT:-8929}
+      TOKEN_TTL_DAYS: ${TOKEN_TTL_DAYS:-7}
+    volumes:
+      - ./.run/secrets:/run/dda
+      - ./.run/data:/data
+    networks: [internal]
+    mem_limit: 256m
+
+networks:
+  internal:
+    internal: true
+  edge: {}
+
+volumes:
+  gitlab-config:
+  gitlab-logs:
+  gitlab-data:

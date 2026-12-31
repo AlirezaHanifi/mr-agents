@@ -1,0 +1,33 @@
+{
+  "title": "feat(api): raise the default database pool size",
+  "description": "Pods queued for connections under load, so each may now open 20.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/settings.py",
+      "find": "\"DB_POOL_SIZE\", \"10\"",
+      "replace": "\"DB_POOL_SIZE\", \"20\""
+    },
+    {
+      "path": ".env.example",
+      "find": "DB_POOL_SIZE=10",
+      "replace": "DB_POOL_SIZE=20"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/api-configuration.md",
+      "contains": "| `DB_POOL_SIZE` |",
+      "verdict": "stale",
+      "must_include": "20"
+    },
+    {
+      "path": "docs/runbooks/database.md",
+      "contains": "opens at most 10 database connections",
+      "verdict": "stale",
+      "must_include": "20"
+    }
+  ],
+  "why": "Both lines state the current default; 10 minutes is unrelated and the changelog is history."
+}

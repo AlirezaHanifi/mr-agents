@@ -1,0 +1,27 @@
+{
+  "title": "chore: upgrade k3s to v1.31.2",
+  "description": "Security fixes.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "inventory/hosts.yml",
+      "find": "k3s_version: v1.30.4+k3s1",
+      "replace": "k3s_version: v1.31.2+k3s1"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/reference/cluster-facts.md",
+      "contains": "| k3s |",
+      "verdict": "stale",
+      "must_include": "1.31.2"
+    },
+    {
+      "path": "docs/runbooks/storage-upgrade.md",
+      "contains": "newest release that supports k3s",
+      "verdict": "reverify"
+    }
+  ],
+  "why": "The support claim is about Longhorn but depends on the k3s version."
+}

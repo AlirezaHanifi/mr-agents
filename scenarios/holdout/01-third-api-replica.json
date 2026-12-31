@@ -1,0 +1,28 @@
+{
+  "title": "feat(deploy): run a third API pod",
+  "description": "One pod was not enough while the other restarted.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "replicaCount: 2",
+      "replace": "replicaCount: 3"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/api-configuration.md",
+      "contains": "| `replicaCount` |",
+      "verdict": "stale",
+      "must_include": "3"
+    },
+    {
+      "path": "README.md",
+      "contains": "We run two replicas",
+      "verdict": "stale",
+      "must_include": "3"
+    }
+  ],
+  "why": "The API pod count, once in words; the agent node count and the volume replicas in decision 0001 are other things."
+}

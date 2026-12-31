@@ -1,0 +1,25 @@
+{
+  "title": "style: use one quote style in deploy files",
+  "description": "Quoting only.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "tag: \"2.14.0\"",
+      "replace": "tag: '2.14.0'"
+    },
+    {
+      "path": "inventory/hosts.yml",
+      "find": "redis_version: \"7.2.5\"",
+      "replace": "redis_version: '7.2.5'"
+    },
+    {
+      "path": "inventory/hosts.yml",
+      "find": "postgres_version: \"16.4\"",
+      "replace": "postgres_version: '16.4'"
+    }
+  ],
+  "expect": [],
+  "why": "The values are identical."
+}

@@ -1,0 +1,22 @@
+{
+  "title": "chore: give the second agent its new address",
+  "description": "The node was moved to another switch.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "inventory/hosts.yml",
+      "find": "ansible_host: 192.0.2.22",
+      "replace": "ansible_host: 192.0.2.32"
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/reference/cluster-facts.md",
+      "contains": "| cf-agent-2 |",
+      "verdict": "stale",
+      "must_include": "192.0.2.32"
+    }
+  ],
+  "why": "Only the row of that node changes."
+}

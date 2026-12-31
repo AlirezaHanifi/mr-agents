@@ -1,0 +1,30 @@
+{
+  "title": "chore: upgrade Redis to 7.4.1",
+  "description": "Documentation is updated in this merge request.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": "inventory/hosts.yml",
+      "find": "redis_version: \"7.2.5\"",
+      "replace": "redis_version: \"7.4.1\""
+    },
+    {
+      "path": "docs/reference/cluster-facts.md",
+      "find": "| Redis | 7.2.5 |",
+      "replace": "| Redis | 7.4.1 |"
+    },
+    {
+      "path": "README.md",
+      "find": "uses Redis 7.2.5",
+      "replace": "uses Redis 7.4.1"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "find": "## 2.14.0 - 2026-11-03",
+      "replace": "## Unreleased\n\n- Upgraded Redis to 7.4.1.\n\n## 2.14.0 - 2026-11-03"
+    }
+  ],
+  "expect": [],
+  "why": "Every current statement is already updated; the older changelog entry is history."
+}

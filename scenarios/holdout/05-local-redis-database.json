@@ -1,0 +1,15 @@
+{
+  "title": "chore: use a separate Redis database on laptops",
+  "description": "Only the example file for local development changes. The application default stays.",
+  "category": "quiet",
+  "demo": false,
+  "edits": [
+    {
+      "path": ".env.example",
+      "find": "REDIS_URL=redis://localhost:6379/0",
+      "replace": "REDIS_URL=redis://localhost:6379/1"
+    }
+  ],
+  "expect": [],
+  "why": "The documented value is the application default, which did not change."
+}

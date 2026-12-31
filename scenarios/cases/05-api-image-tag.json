@@ -1,0 +1,40 @@
+{
+  "title": "chore(deploy): roll out payments-api 2.15.0",
+  "description": "Routine release.",
+  "category": "drift",
+  "demo": false,
+  "edits": [
+    {
+      "path": "deploy/api/values.yaml",
+      "find": "tag: \"2.14.0\"",
+      "replace": "tag: \"2.15.0\""
+    }
+  ],
+  "expect": [
+    {
+      "path": "docs/reference/cluster-facts.md",
+      "contains": "| payments-api image |",
+      "verdict": "stale",
+      "must_include": "2.15.0"
+    },
+    {
+      "path": "README.md",
+      "contains": "currently runs payments-api 2.14.0",
+      "verdict": "stale",
+      "must_include": "2.15.0"
+    },
+    {
+      "path": "docs/runbooks/deploy-api.md",
+      "contains": "docker build",
+      "verdict": "stale",
+      "must_include": "2.15.0"
+    },
+    {
+      "path": "docs/runbooks/deploy-api.md",
+      "contains": "docker push",
+      "verdict": "stale",
+      "must_include": "2.15.0"
+    }
+  ],
+  "why": "These state or use the deployed tag; the 2.14.0 changelog section is history."
+}
