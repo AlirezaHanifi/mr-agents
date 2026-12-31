@@ -8,8 +8,9 @@ from collections.abc import Callable
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from doc_drift_agent import evaluate, scenarios
-from doc_drift_agent.models import (
+from mr_agents import scenarios
+from mr_agents.doc_drift import evaluate
+from mr_agents.models import (
     Change,
     ChangeKind,
     DocLine,

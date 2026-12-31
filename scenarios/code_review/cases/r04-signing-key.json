@@ -1,0 +1,20 @@
+{
+  "title": "feat(api): sign webhooks",
+  "description": "Customers can verify that a webhook is from us.",
+  "category": "issue",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/webhooks.py",
+      "create": "\"\"\"Signed webhooks.\"\"\"\n\nimport hashlib\nimport hmac\n\nSECRET_HEADER = \"X-Copperfinch-Signature\"\nWEBHOOK_SECRET = \"q7Vd2mXz9LwR4tBn8KsE\"\n\n\ndef sign(body):\n    return hmac.new(WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()\n\n\ndef headers(body):\n    return {SECRET_HEADER: sign(body)}\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/webhooks.py",
+      "contains": "WEBHOOK_SECRET = \"",
+      "rule": "hardcoded-secret"
+    }
+  ],
+  "why": "A usable key in the source; the header name is not a secret."
+}

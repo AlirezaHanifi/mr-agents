@@ -1,0 +1,24 @@
+{
+  "title": "feat: export settlements to the partner's file server",
+  "description": "Uploads the daily settlement file. The connection can be tried out locally with the example settings.",
+  "category": "issue",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/settlement_export.py",
+      "create": "\"\"\"Upload the daily settlement file to the partner.\"\"\"\n\nimport logging\nfrom datetime import date\nfrom pathlib import Path\n\nfrom app.sftp import Client, ConnectionClosed\n\nlogger = logging.getLogger(__name__)\n\nHOST = \"files.settlement-partner.example\"\nUSERNAME = \"payments-export\"\nPASSWORD = \"Walrus-Teapot-4827-Meadow\"\n\n\ndef upload(path: Path, day: date) -> str:\n    \"\"\"Upload the file and return its name on the server.\"\"\"\n    target = f\"/incoming/settlement-{day.isoformat()}.csv\"\n    client = Client(HOST, USERNAME, PASSWORD)\n    client.put(path, target)\n    logger.info(\"uploaded %s, %d bytes\", target, path.stat().st_size)\n    try:\n        client.close()\n    except ConnectionClosed:\n        pass  # the server hung up first, the file is already there\n    return target\n"
+    },
+    {
+      "path": "deploy/api/settlement.example.yaml",
+      "create": "# Example settings for a local run. Copy to settlement.local.yaml and fill in.\nsettlement:\n  host: localhost\n  port: 2222\n  username: demo\n  password: change-me-please\n  passwordFile: /run/secrets/settlement-password\n\nschedule:\n  hourUtc: 3\n  retries: 2\n\nfiles:\n  directory: /var/lib/payments/settlements\n  keepDays: 30\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/settlement_export.py",
+      "contains": "PASSWORD = ",
+      "rule": "hardcoded-secret"
+    }
+  ],
+  "why": "The password in the Python file is a usable one for a named partner server. The example file has a dummy value and a path, and closing a closed connection loses nothing."
+}

@@ -1,7 +1,8 @@
 import unittest
 
-from doc_drift_agent.changes import changed_line_count, extract_changes
-from doc_drift_agent.models import Change, ChangeKind, FileDiff
+from mr_agents.diffs import changed_line_count
+from mr_agents.doc_drift.changes import extract_changes
+from mr_agents.models import Change, ChangeKind, FileDiff
 
 
 def changes(path, *lines):

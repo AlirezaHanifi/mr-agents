@@ -2,10 +2,10 @@ import unittest
 
 from fakes import FakeClient, submit
 
-from doc_drift_agent.baseline import analyze_baseline
-from doc_drift_agent.llm import AssistantMessage, LLMError
-from doc_drift_agent.models import FileDiff, MergeRequest, Outcome, Verdict
-from doc_drift_agent.pipeline import analyze
+from mr_agents.doc_drift.baseline import analyze_baseline
+from mr_agents.doc_drift.pipeline import analyze
+from mr_agents.llm import AssistantMessage, LLMError
+from mr_agents.models import FileDiff, MergeRequest, Outcome, Verdict
 
 DIFF = FileDiff("v.yml", "@@ -1 +1 @@\n-chart_version: 1.13.0\n+chart_version: 1.14.2\n")
 

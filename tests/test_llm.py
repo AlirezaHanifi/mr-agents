@@ -6,8 +6,8 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from doc_drift_agent.config import LLMSettings
-from doc_drift_agent.llm import MAX_TOKENS, LLMError, OpenAIClient
+from mr_agents.config import LLMSettings
+from mr_agents.llm import MAX_TOKENS, LLMError, OpenAIClient
 
 OK = {
     "choices": [

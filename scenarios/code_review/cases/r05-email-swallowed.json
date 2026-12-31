@@ -1,0 +1,25 @@
+{
+  "title": "feat(api): send receipts",
+  "description": "Sends a receipt after each payment.",
+  "category": "issue",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/receipts.py",
+      "create": "\"\"\"Email receipts.\"\"\"\n\nimport logging\n\nfrom app import mailer, store\n\nlog = logging.getLogger(__name__)\n\n\ndef send_receipt(payment, customer):\n    text = render(payment)\n    try:\n        mailer.send(customer.email, \"Your receipt\", text)\n    except Exception:\n        return False\n    log.info(\"receipt sent to %s\", customer.email)\n    store.mark_receipt_sent(payment.id)\n    return True\n\n\ndef render(payment):\n    try:\n        note = payment.metadata[\"note\"]\n    except KeyError:\n        note = \"\"\n    return f\"Paid {payment.amount} {payment.currency}. {note}\"\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/receipts.py",
+      "contains": "except Exception:",
+      "rule": "swallowed-error"
+    },
+    {
+      "path": "app/receipts.py",
+      "contains": "log.info(\"receipt sent",
+      "rule": "sensitive-log"
+    }
+  ],
+  "why": "The mail error is hidden and the address of a person is logged."
+}

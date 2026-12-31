@@ -3,10 +3,10 @@ import unittest
 
 from fakes import ANSWERS, FakeClient, call, submit
 
-from doc_drift_agent.agent import BATCH_SIZE, AgentError, _verdict, run_agent
-from doc_drift_agent.docs import DocStore, find_hits
-from doc_drift_agent.llm import AssistantMessage
-from doc_drift_agent.models import Change, ChangeKind, Hit, MergeRequest, Verdict
+from mr_agents.doc_drift.agent import BATCH_SIZE, AgentError, _verdict, run_agent
+from mr_agents.doc_drift.docs import DocStore, find_hits
+from mr_agents.llm import AssistantMessage
+from mr_agents.models import Change, ChangeKind, Hit, MergeRequest, Verdict
 
 CHANGE = Change(ChangeKind.VALUE_CHANGED, "v.yml", "chart_version", "1.13.0", "1.14.2")
 STALE = {"hit": 1, "reason": "now", "verdict": "stale"}

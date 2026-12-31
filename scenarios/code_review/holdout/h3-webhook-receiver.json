@@ -1,0 +1,29 @@
+{
+  "title": "feat: receive webhooks from the card processor",
+  "description": "Checks the shared token, stores the event and tells the customer about a failed charge.",
+  "category": "issue",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/webhook_receiver.py",
+      "create": "\"\"\"Receive events from the card processor.\"\"\"\n\nimport hmac\nimport logging\nfrom collections.abc import Mapping\n\nfrom app.events import EventStore\n\nlogger = logging.getLogger(__name__)\n\nTOKEN_HEADER = \"X-Processor-Token\"\n\n\nclass Rejected(Exception):\n    \"\"\"The sender did not prove who it is.\"\"\"\n\n\ndef receive(headers: Mapping[str, str], event: dict, expected: str, store: EventStore) -> None:\n    logger.debug(\"webhook received, headers=%s\", dict(headers))\n    received = headers.get(TOKEN_HEADER, \"\")\n    if not hmac.compare_digest(received, expected):\n        logger.warning(\"webhook token mismatch for event %s\", event.get(\"id\"))\n        raise Rejected(\"bad token\")\n    store.add(event[\"id\"], event[\"type\"], event[\"data\"])\n    logger.info(\"stored event %s of type %s\", event[\"id\"], event[\"type\"])\n"
+    },
+    {
+      "path": "app/charge_failed.py",
+      "create": "\"\"\"Tell a customer that a charge did not go through.\"\"\"\n\nimport logging\n\nfrom app.customers import Customer\nfrom app.mailer import Mailer\n\nlog = logging.getLogger(__name__)\n\nSUBJECT = \"Your payment did not go through\"\n\n\ndef notify(customer: Customer, charge_id: str, mailer: Mailer) -> None:\n    body = f\"Hello {customer.first_name}, charge {charge_id} was declined.\"\n    message_id = mailer.send(customer.email, SUBJECT, body)\n    log.info(\"sent decline notice to %s <%s>\", customer.full_name, customer.email)\n    log.info(\"decline notice for charge %s queued as %s\", charge_id, message_id)\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/webhook_receiver.py",
+      "contains": "headers=%s",
+      "rule": "sensitive-log"
+    },
+    {
+      "path": "app/charge_failed.py",
+      "contains": "sent decline notice to",
+      "rule": "sensitive-log"
+    }
+  ],
+  "why": "All request headers include the shared token, and the second line writes a name and an email address. The other log lines hold ids and types, and the header name is not a secret."
+}

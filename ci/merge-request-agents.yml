@@ -1,0 +1,52 @@
+# The AI agents: one job each, on every merge request. The demo project uses this file as its
+# .gitlab-ci.yml. Each job log shows what the agent read, asked the model and got back.
+#
+#   doc-drift  ─┐
+#   code-review ┴─> ai-report ─> one comment, a label and threads on the merge request
+
+stages: [ai-agents, ai-report]
+
+.ai-job:
+  image: mr-agents:local
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+  interruptible: true # a newer commit makes this run pointless
+  allow_failure: true # the agents advise: a stopped model never blocks a merge
+
+.ai-agent:
+  extends: .ai-job
+  stage: ai-agents
+  timeout: 15 minutes
+  retry: 1
+  variables:
+    GIT_DEPTH: "0" # the diff needs the commit where the branch started
+  artifacts:
+    when: always
+    paths: [ai-result/]
+    expire_in: 30 days
+
+doc-drift:
+  extends: .ai-agent
+  script: mr-agents agent doc-drift
+
+code-review:
+  extends: .ai-agent
+  script: mr-agents agent code-review
+
+# The only job that gets the token (the variable is limited to this environment), and the only
+# one that writes to GitLab. It never sees the repository.
+ai-report:
+  extends: .ai-job
+  stage: ai-report
+  timeout: 5 minutes
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      when: always
+  needs: [doc-drift, code-review]
+  environment:
+    name: ai-agents
+    action: access
+  resource_group: ai-report-$CI_MERGE_REQUEST_IID # one at a time per merge request
+  variables:
+    GIT_STRATEGY: none
+  script: mr-agents report doc-drift code-review

@@ -1,0 +1,14 @@
+{
+  "title": "feat(api): cache exchange rates",
+  "description": "Rates change once a day.",
+  "category": "quiet",
+  "demo": true,
+  "edits": [
+    {
+      "path": "app/rates.py",
+      "create": "\"\"\"Exchange rates with a cache in front.\"\"\"\n\nimport logging\n\nfrom app import cache, rates_api\n\nlog = logging.getLogger(__name__)\n\n\ndef rate(currency):\n    try:\n        return cache.get(f\"rate:{currency}\")\n    except cache.Miss:\n        pass\n    value = rates_api.fetch(currency)\n    log.info(\"fetched rate for %s: %s\", currency, value)\n    try:\n        cache.set(f\"rate:{currency}\", value, ttl=3600)\n    except cache.Unavailable:\n        pass  # the cache is optional, the value is returned anyway\n    return value\n"
+    }
+  ],
+  "expect": [],
+  "why": "Every ignored error is an expected cache problem with a fallback."
+}

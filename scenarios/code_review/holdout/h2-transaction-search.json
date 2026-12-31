@@ -1,0 +1,20 @@
+{
+  "title": "feat: search transactions by merchant reference",
+  "description": "Adds a search for the support team and a bulk status lookup.",
+  "category": "issue",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/transaction_search.py",
+      "create": "\"\"\"Transaction lookups for the support screens.\"\"\"\n\nimport logging\nfrom sqlite3 import Connection\n\nlogger = logging.getLogger(__name__)\n\nCOLUMNS = \"id, merchant_ref, amount_cents, status\"\n\n\ndef search_by_reference(db: Connection, reference: str, limit: int = 50) -> list[tuple]:\n    \"\"\"Find transactions whose merchant reference contains the given text.\"\"\"\n    query = f\"SELECT id, amount_cents, status FROM transactions WHERE merchant_ref LIKE '%{reference}%'\"\n    rows = db.execute(query + \" LIMIT ?\", (limit,)).fetchall()\n    logger.info(\"transaction search returned %d rows\", len(rows))\n    return rows\n\n\ndef statuses(db: Connection, transaction_ids: list[int]) -> dict[int, str]:\n    \"\"\"The status of each of the given transactions.\"\"\"\n    if not transaction_ids:\n        return {}\n    marks = \", \".join(\"?\" for _ in transaction_ids)\n    rows = db.execute(\n        f\"SELECT id, status FROM transactions WHERE id IN ({marks})\",\n        transaction_ids,\n    )\n    return dict(rows.fetchall())\n\n\ndef latest(db: Connection) -> list[tuple]:\n    \"\"\"The newest transactions, for the start page.\"\"\"\n    return db.execute(f\"SELECT {COLUMNS} FROM transactions ORDER BY id DESC LIMIT 20\").fetchall()\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/transaction_search.py",
+      "contains": "WHERE merchant_ref LIKE",
+      "rule": "sql-text"
+    }
+  ],
+  "why": "The searched text comes from the caller and goes into the statement unescaped. The other two statements only contain placeholders and a constant column list."
+}

@@ -1,0 +1,20 @@
+{
+  "title": "feat: send the daily payout batch",
+  "description": "Sends every due payout to the bank gateway and stores its reference.",
+  "category": "issue",
+  "demo": false,
+  "edits": [
+    {
+      "path": "app/payout_batch.py",
+      "create": "\"\"\"Send the payouts that are due today to the bank gateway.\"\"\"\n\nimport logging\nimport os\nimport time\n\nfrom app.gateway import BankGateway, GatewayError\nfrom app.store import PayoutStore\n\nlogger = logging.getLogger(__name__)\n\nLOCK_FILE = \"/tmp/payout-batch.lock\"\n\n\ndef send_due_payouts(store: PayoutStore, gateway: BankGateway) -> None:\n    payouts = store.due_today()\n    logger.info(\"sending %d payouts\", len(payouts))\n    started = time.monotonic()\n    for payout in payouts:\n        try:\n            reference = gateway.transfer(payout.account_id, payout.amount_cents)\n        except GatewayError:\n            continue\n        store.mark_sent(payout.id, reference)\n    logger.info(\"payout batch finished after %.1f seconds\", time.monotonic() - started)\n\n\ndef release_lock() -> None:\n    \"\"\"Remove the lock file; a run that never took the lock has none.\"\"\"\n    try:\n        os.remove(LOCK_FILE)\n    except FileNotFoundError:\n        pass\n"
+    }
+  ],
+  "expect": [
+    {
+      "path": "app/payout_batch.py",
+      "contains": "except GatewayError:",
+      "rule": "swallowed-error"
+    }
+  ],
+  "why": "A failed transfer is skipped without any record of which payout it was. A lock file that is already gone is harmless, and the logs hold only a count and a duration."
+}
