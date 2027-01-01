@@ -6,6 +6,12 @@ updates:
   - package-ecosystem: docker
     directories: [/, /infra]
     schedule: {interval: monthly}
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: {interval: monthly}
+    groups:
+      gitlab:  # GitLab and its runner belong to the same version
+        patterns: ["gitlab/*"]
   - package-ecosystem: terraform
     directory: /infra/gitlab
     schedule: {interval: monthly}
