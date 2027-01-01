@@ -1,5 +1,7 @@
 # mr-agents
 
+[![ci](https://github.com/AlirezaHanifi/mr-agents/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/AlirezaHanifi/mr-agents/actions/workflows/ci.yml)
+
 AI agents that look at every GitLab merge request, as ordinary GitLab CI jobs, with a model
 that you host yourself. No code leaves your network.
 
@@ -76,6 +78,8 @@ brew install vllm-project/vllm-metal/vllm-metal
 Then:
 
 ```sh
+git clone https://github.com/AlirezaHanifi/mr-agents.git
+cd mr-agents
 make demo
 ```
 
@@ -247,7 +251,7 @@ are very small.
 | `ci/merge-request-agents.yml` | the pipeline: one job per agent and the report job |
 | `src/mr_agents/` | the code of the jobs; `models.py` is the contract between modules |
 | `tests/` | unit tests, `make test` |
-| `scenarios/` | demo repository, 20 merge requests and 8 held-out ones |
+| `scenarios/` | demo repository and the test cases: 20 and 8 held-out for `doc-drift`, 12 and 8 held-out for `code-review` |
 | `infra/` | the GitLab setup as OpenTofu code: runner, token, variables, labels, branch protection |
 | `.github/` | checks on every push and pull request |
 | `local/` | scripts behind the Makefile, gateway, demo seeding |
