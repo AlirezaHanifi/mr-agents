@@ -5,3 +5,8 @@ __pycache__/
 .run/
 .ruff_cache/
 .DS_Store
+
+# The proposal: git keeps only the Markdown. The designed HTML and PDF files and the commercial
+# fonts stay on this machine.
+/docs/proposal/*
+!/docs/proposal/*.md
